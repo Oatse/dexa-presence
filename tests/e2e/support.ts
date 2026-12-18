@@ -7,6 +7,8 @@ import {
   expect,
   type APIRequestContext,
   type APIResponse,
+  type BrowserContext,
+  type Page,
 } from '@playwright/test';
 import type { AuthResponse } from '../../packages/contracts/src/index.js';
 import {
@@ -98,7 +100,78 @@ export function employeeStatus(status: 'ACTIVE' | 'INACTIVE') {
   );
 }
 
-export const test = base;
+export const test = base.extend<{
+  browserErrors: void;
+  stableBusinessDate: void;
+}>({
+  browserErrors: [
+    async ({ browser }, use, testInfo) => {
+      const errors: string[] = [];
+      const watchPage = (page: Page) => {
+        page.on('pageerror', (error) => errors.push(error.message));
+        page.on('console', (message) => {
+          if (message.type() !== 'error') return;
+          const text = message.text();
+          const url = message.location().url;
+          // The app probes its session before showing the sign-in screen.
+          if (
+            url.endsWith('/api/v1/auth/me') &&
+            text ===
+              'Failed to load resource: the server responded with a status of 401 (Unauthorized)'
+          )
+            return;
+          if (
+            text.startsWith('Failed to load resource:') &&
+            testInfo.annotations.some(
+              (annotation) => annotation.type === 'expected-network-errors',
+            )
+          )
+            return;
+          errors.push(`${text} (${url})`);
+        });
+      };
+      const watchContext = (context: BrowserContext) => {
+        context.on('page', watchPage);
+        context.pages().forEach(watchPage);
+        return context;
+      };
+      // Journeys create independent contexts; hook them before their first page.
+      const newContext = browser.newContext.bind(browser);
+      browser.newContext = async (options) =>
+        watchContext(await newContext(options));
+      try {
+        await use();
+      } finally {
+        browser.newContext = newContext;
+        expect(errors, 'Unexpected browser errors').toEqual([]);
+      }
+    },
+    { auto: true },
+  ],
+  stableBusinessDate: [
+    async ({ request }, use, testInfo) => {
+      if (
+        !/(?:attendance|history|monitoring|reviewer|keyboard)[^/]*\.spec\.ts$/.test(
+          testInfo.file,
+        )
+      ) {
+        await use();
+        return;
+      }
+      const response = await request.get(`${gatewayURL}/health`);
+      expect(response.status()).toBe(200);
+      const time = Date.parse(response.headers().date!);
+      expect(Number.isFinite(time)).toBe(true);
+      const seconds = (time / 1000 + 7 * 3600) % 86400;
+      test.skip(
+        seconds < 120 || seconds >= 86400 - 120,
+        'Within two minutes of WIB midnight (gateway time); attendance journeys require one business date.',
+      );
+      await use();
+    },
+    { auto: true },
+  ],
+});
 let seededState: string[][] = [];
 export function prepareSeed() {
   resetLimits();

@@ -24,6 +24,10 @@ async function signIn(page: Page, identifier: string, password: string) {
 test('HR desktop and employee mobile keep independent sessions through the full journey', async ({
   browser,
 }) => {
+  test.info().annotations.push({
+    type: 'expected-network-errors',
+    description: 'Deliberate invalid-password login returns 401.',
+  });
   const hr = await browser.newContext({
     baseURL,
     viewport: { width: 1280, height: 800 },

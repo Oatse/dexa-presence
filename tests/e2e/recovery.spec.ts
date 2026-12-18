@@ -7,7 +7,14 @@ import {
 } from './support.js';
 import { signIn } from './ux-support.js';
 
-test.beforeEach(prepareSeed);
+test.beforeEach(() => {
+  prepareSeed();
+  test.info().annotations.push({
+    type: 'expected-network-errors',
+    description:
+      'Deliberate offline, expired-session, throttling and gateway failures.',
+  });
+});
 test.afterEach(restoreSeed);
 
 const surfaces = [

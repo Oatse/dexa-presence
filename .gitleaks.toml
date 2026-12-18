@@ -1,0 +1,19 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Synthetic idempotency UUID in the gateway attendance test"
+condition = "AND"
+paths = ['''^apps/api-gateway/test/attendance\.spec\.ts$''']
+regexTarget = "secret"
+regexes = ['''^3b241101-e2bb-4255-8caf-4136c566a962$''']
+
+[[rules.allowlists]]
+description = "Synthetic internal credential in the attendance boundary test"
+condition = "AND"
+paths = ['''^apps/attendance-service/test/app\.spec\.ts$''']
+regexTarget = "secret"
+regexes = ['''^fictional-attendance-internal-secret-123456$''']

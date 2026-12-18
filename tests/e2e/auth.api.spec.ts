@@ -21,7 +21,7 @@ test.afterEach(restoreSeed);
 
 test('Swagger is public on the gateway and its UI renders under Helmet', async ({
   request,
-  browser,
+  page,
 }) => {
   const html = await request.get(`${gatewayURL}/docs`);
   expect(html.status()).toBe(200);
@@ -31,7 +31,6 @@ test('Swagger is public on the gateway and its UI renders under Helmet', async (
   const spec = (await document.json()) as { paths: Record<string, unknown> };
   for (const path of ['login', 'me', 'password', 'logout'])
     expect(spec.paths).toHaveProperty(`${auth}/${path}`);
-  const page = await browser.newPage();
   try {
     await page.goto(`${gatewayURL}/docs`);
     await expect(

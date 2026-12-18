@@ -13,6 +13,15 @@ permissions:
   contents: read
 
 jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - run: docker run --rm -v "$PWD:/repo" -w /repo zricethezav/gitleaks:v8.24.2 git /repo --redact --no-banner --log-opts=--all
+
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 15
