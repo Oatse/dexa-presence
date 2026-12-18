@@ -74,12 +74,10 @@ export async function audit(page: Page, name: string) {
       fullPage: true,
     })
     .catch((error: Error) =>
-      test
-        .info()
-        .annotations.push({
-          type: 'warning',
-          description: `${name}: ${error.message}`,
-        }),
+      test.info().annotations.push({
+        type: 'warning',
+        description: `${name}: ${error.message}`,
+      }),
     );
 }
 
