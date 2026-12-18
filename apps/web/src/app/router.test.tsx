@@ -228,15 +228,18 @@ describe('auth journeys', () => {
     ).toBeTruthy();
     expect(queryClient.getQueryData(meKey)).toEqual(updated);
   });
-  it.each([false, true])(
-    'logout clears cached data and reaches login (network failure: %s)',
-    async (fails) => {
-      vi.stubGlobal(
-        'fetch',
-        fails
-          ? vi.fn().mockRejectedValue(new TypeError('offline'))
-          : vi.fn().mockResolvedValue(new Response(null, { status: 204 })),
-      );
+  it.each([
+    ['204', new Response(null, { status: 204 })],
+    [
+      'an already ended session',
+      new Response(JSON.stringify({ code: 'UNAUTHENTICATED' }), {
+        status: 401,
+      }),
+    ],
+  ])(
+    'logout after %s clears cached data and reaches login',
+    async (_, response) => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
       mount('/profil');
       queryClient.setQueryData(['private'], 'private data');
       await userEvent.click(screen.getByRole('button', { name: 'Keluar' }));
@@ -250,4 +253,16 @@ describe('auth journeys', () => {
       expect(queryClient.getQueryData(meKey)).toBeNull();
     },
   );
+  it('keeps the user signed in when logout cannot reach the server', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+    mount('/profil');
+    await userEvent.click(screen.getByRole('button', { name: 'Keluar' }));
+    expect(await screen.findByText(/Gagal keluar\./)).toBeTruthy();
+    expect(screen.getByLabelText('Lokasi').textContent).toBe('/profil');
+    expect(queryClient.getQueryData(meKey)).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Keluar' })).toHaveProperty(
+      'disabled',
+      false,
+    );
+  });
 });

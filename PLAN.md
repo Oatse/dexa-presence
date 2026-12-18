@@ -11,7 +11,7 @@
 | Completed | Phase 1 except 1.4; 2.1 Workforce persistence; 2.2 authentication; 2.3 web shell with login, forced change, profile, logout and role navigation |
 | Next | 2.4 Swagger examples and an authentication test against real MySQL and Redis. 1.4 waits for the hosting decision |
 | First demo | Employee signs in, takes a photo and HR sees the saved evidence |
-| Evidence | Root gates pass, 72 tests (49 Jest, 23 Vitest). Browser run through nginx with separate HR (desktop) and employee (mobile) contexts: role navigation, HR route guard, wrong-password message, forced change, session revoked after password change, logout. Phase 2 exit (V03 in two browser contexts) not yet automated |
+| Evidence | Root gates pass, 73 tests (49 Jest, 24 Vitest). Browser run through nginx with separate HR (desktop) and employee (mobile) contexts: role navigation, HR route guard, wrong-password message, forced change, session revoked after password change, logout (reported only after the server confirms). Phase 2 exit (V03 in two browser contexts) not yet automated |
 | Open dependencies | Live MySQL and Redis providers, account limits, Vercel access and submission channel |
 
 ## How to use this plan
