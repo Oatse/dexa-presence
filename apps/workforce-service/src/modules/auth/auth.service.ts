@@ -64,6 +64,17 @@ export class AuthService {
     return { token, actor: this.actor(account, csrfToken) };
   }
 
+  /** Counts the attempt before verifying, so concurrent guesses cannot pass the limit. Success clears the key. */
+  private async reserveAttempt(key: string) {
+    const attempts = Number(
+      await this.redis.client.eval(INCREMENT_FAILURE, 1, key),
+    );
+    if (attempts > 5) {
+      const retryAfter = Math.max(1, await this.redis.client.ttl(key));
+      throw new HttpException({ code: 'RATE_LIMITED', retryAfter }, 429);
+    }
+  }
+
   async login(
     identifier: string,
     password: string,
@@ -86,15 +97,10 @@ export class AuthService {
     const failureKey = account
       ? `auth:fail:${account.employeeId}`
       : `auth:fail:unknown:${createHash('sha256').update(normalized).digest('hex')}`;
-    if (Number(await this.redis.client.get(failureKey)) >= 5) {
-      const retryAfter = Math.max(1, await this.redis.client.ttl(failureKey));
-      throw new HttpException({ code: 'RATE_LIMITED', retryAfter }, 429);
-    }
+    await this.reserveAttempt(failureKey);
     const valid = await verify(account?.passwordHash ?? DUMMY_HASH, password);
-    if (!valid || !account || account.employee.status !== 'ACTIVE') {
-      await this.redis.client.eval(INCREMENT_FAILURE, 1, failureKey);
+    if (!valid || !account || account.employee.status !== 'ACTIVE')
       throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS' });
-    }
     await this.redis.client.del(failureKey);
     await this.prisma.account.update({
       where: { employeeId: account.employeeId },
@@ -150,8 +156,12 @@ export class AuthService {
     newPassword: string,
   ): Promise<InternalLoginResult> {
     const { account } = await this.load(token);
+    // A stolen session must not allow unlimited guesses of the current password.
+    const failureKey = `auth:fail:${account.employeeId}`;
+    await this.reserveAttempt(failureKey);
     if (!(await verify(account.passwordHash, currentPassword)))
       throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS' });
+    await this.redis.client.del(failureKey);
     if (
       newPassword.length < 8 ||
       newPassword.length > 128 ||

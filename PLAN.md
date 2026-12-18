@@ -11,7 +11,7 @@
 | Completed | Phase 1 except 1.4; 2.1 Workforce persistence; 2.2 authentication through Gateway (sessions, CSRF, rate limits, lockout, forced change) |
 | Next | 2.3 Web shell: tokens, API client, role navigation, login, forced change, profile and logout. 1.4 waits for the hosting decision |
 | First demo | Employee signs in, takes a photo and HR sees the saved evidence |
-| Evidence | Root gates pass, 47 Jest tests. Stack via nginx: login by NIK and email, identical failure codes, cookie HttpOnly SameSite=Lax 12 h, Origin and CSRF rejections, password change revokes every old session, logout, deactivation 401, unknown-identifier lockout 429 |
+| Evidence | Root gates pass, 49 Jest tests. Stack via nginx: login by NIK and email, identical failure codes, cookie HttpOnly SameSite=Lax 12 h, Origin and CSRF rejections, password change revokes every old session, logout, deactivation 401, unknown-identifier lockout 429; attempts reserved atomically, current-password guesses share the lockout |
 | Open dependencies | Live MySQL and Redis providers, account limits, Vercel access and submission channel |
 
 ## How to use this plan

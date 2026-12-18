@@ -327,6 +327,33 @@ describe('workforce authentication', () => {
     },
   );
 
+  it('lets at most five of ten concurrent wrong logins reach password verification', async () => {
+    const statuses = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        post('login', { identifier: 'EMP-2', password: 'wrong-password' }),
+      ),
+    ).then((responses) => responses.map((response) => response.status));
+    expect(statuses.filter((status) => status === 401)).toHaveLength(5);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(5);
+  });
+
+  it('locks password change after five wrong current passwords', async () => {
+    const result = await login();
+    for (let n = 0; n < 5; n++)
+      await post('password', {
+        token: result.token,
+        currentPassword: 'wrong-password',
+        newPassword: 'AnotherFictional!2026',
+      }).expect(401, { code: 'INVALID_CREDENTIALS' });
+    const blocked = await post('password', {
+      token: result.token,
+      currentPassword: password,
+      newPassword: 'AnotherFictional!2026',
+    }).expect(429);
+    expect((blocked.body as { code: string }).code).toBe('RATE_LIMITED');
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it('requires the current password and handles a concurrent version bump without overwriting it', async () => {
     const result = await login();
     await post('password', {
