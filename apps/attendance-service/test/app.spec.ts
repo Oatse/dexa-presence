@@ -10,6 +10,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { requireEnv } from '../src/common/config';
 import { logging } from '../src/common/logging';
+import { PrismaService } from '../src/prisma.service';
 
 @Controller('probe')
 class ProbeController {
@@ -25,6 +26,7 @@ class ProbeModule {}
 describe('attendance internal boundary', () => {
   let app: INestApplication<Server>;
   let logs = '';
+  const query = jest.fn().mockResolvedValue([{ result: 1 }]);
   const secret = 'fictional-attendance-internal-secret-123456';
   beforeAll(async () => {
     process.env.ATTENDANCE_INTERNAL_SECRET = secret;
@@ -39,7 +41,10 @@ describe('attendance internal boundary', () => {
     ];
     const module = await Test.createTestingModule({
       imports: [AppModule.register(), ProbeModule],
-    }).compile();
+    })
+      .overrideProvider(PrismaService)
+      .useValue({ $queryRaw: query })
+      .compile();
     app = module.createNestApplication<INestApplication<Server>>();
     await app.init();
   });
@@ -72,6 +77,20 @@ describe('attendance internal boundary', () => {
       .get('/health')
       .set('X-Internal-Token', secret)
       .expect(200, { status: 'ok', service: 'attendance' });
+  });
+  it('returns 503 naming the service when the database query fails', async () => {
+    query.mockRejectedValueOnce(new Error('database stopped'));
+    const down = await request(app.getHttpServer())
+      .get('/health')
+      .set('X-Internal-Token', secret)
+      .expect(503);
+    expect((down.body as { message: string }).message).toBe(
+      'Attendance database unavailable',
+    );
+    await request(app.getHttpServer())
+      .get('/health')
+      .set('X-Internal-Token', secret)
+      .expect(200);
   });
   it('keeps a valid UUID as req.id and response header, replacing invalid IDs', async () => {
     const id = randomUUID();

@@ -8,10 +8,10 @@
 
 | State | Current value |
 | --- | --- |
-| Completed | Phase 1 except 1.4; Phase 2 (workforce persistence, authentication, web shell, Swagger and end-to-end auth checks) |
-| Next | Phase 3.1. 1.4 waits for the hosting decision |
+| Completed | Phase 1 except 1.4; Phase 2; 3.1 attendance schema, WIB date and status rules, race-safe check-in and checkout |
+| Next | 3.2 evidence: camera capture, image validation, transactional check-in with private storage. 1.4 waits for the hosting decision |
 | First demo | Employee signs in, takes a photo and HR sees the saved evidence |
-| Evidence | Root gates pass, 77 unit tests (52 Jest, 25 Vitest). `pnpm test:e2e` (12 Playwright tests against the Compose stack through nginx, real MySQL and Redis) passed twice in a row on one stack and runs in CI. V03: HR (desktop) and employee (mobile) browser contexts signed in at once reach their own screens; API checks cover NIK/email login, identical failures, cookie flags, forced change, Origin/CSRF, session revocation, deactivation, lockout and the IP limit. Swagger at gateway `/docs`, off with `DOCS_ENABLED=false` |
+| Evidence | Root gates pass. `pnpm test:db` (8 attendance write tests against real MySQL in the Compose network) passed twice: duplicate check-in, checkout before check-in, double checkout, 10 concurrent check-ins give one row, 2 concurrent checkouts give one winner, open yesterday does not block today, no checkout across WIB midnight, CHECK rejects checkout before check-in. Each test was seen failing with its safeguard removed. `pnpm test:e2e` still passes. Both run in CI. Locally, build images one at a time if Docker DNS fails under parallel builds |
 | Open dependencies | Live MySQL and Redis providers, account limits, Vercel access and submission channel |
 
 ## How to use this plan
@@ -46,7 +46,7 @@
 
 **Demonstrate camera capture and HR review before building the full directory**
 
-- [ ] **3.1 Attendance rules.** Write time-boundary tests, migrations and state derivation. Prevent duplicate sessions and checkout without check-in.
+- [x] **3.1 Attendance rules.** Write time-boundary tests, migrations and state derivation. Prevent duplicate sessions and checkout without check-in.
 - [ ] **3.2 Evidence.** Connect the camera, retake and today's card to image validation, transactional check-in and private storage.
 - [ ] **3.3 First demo.** Show today's check-in in an HR list. Open the protected photo and verify its timestamp against the employee view.
 - [ ] **3.4 Complete the journey.** Connect atomic checkout, personal history, idempotent retries and cleanup. Test concurrent uploads and failure recovery.

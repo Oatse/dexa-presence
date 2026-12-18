@@ -30,6 +30,7 @@ export default defineConfig(
       'apps/*/test/**/*.ts',
       'apps/workforce-service/prisma/**/*.ts',
       'apps/workforce-service/prisma.config.ts',
+      'apps/attendance-service/prisma.config.ts',
     ],
     languageOptions: {
       parserOptions: {

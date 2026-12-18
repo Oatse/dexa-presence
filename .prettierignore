@@ -2,3 +2,4 @@
 pnpm-lock.yaml
 **/dist/
 apps/workforce-service/src/generated/prisma/
+apps/attendance-service/src/generated/prisma/

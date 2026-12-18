@@ -18,10 +18,10 @@
 | `apps/api-gateway/src/common/{session,rate-limit}.guard.ts`, `src/modules/auth` | Cookie, CSRF, request limits, public auth routes (built) | 2.2 |
 | `packages/contracts` | Types-only auth shapes shared by Gateway and Workforce (built) | 2.2 |
 | `apps/workforce-service/src/modules/{employees,departments}` | Directory, lifecycle and provisioning transaction | 2.1, 4.1 |
-| `apps/attendance-service/src/modules/attendance` | Check-in/out, date rules, replay and reporting queries | 3.1 |
+| `apps/attendance-service/src/modules/attendance` | Date and status rules, race-safe check-in/out (built); replay and reporting queries next | 3.1, 3.4 |
 | `apps/attendance-service/src/modules/{evidence,storage,retention}` | Media processing, private file adapters and expiry | 3.2, 6.2 |
 | `apps/workforce-service/{prisma,prisma.config.ts}`, `src/prisma.service.ts` | Workforce schema, migrations, create-only seed, fixture IDs (built) | 2.1 |
-| `apps/attendance-service/prisma` | Attendance schema, migrations and seed | 3.1 |
+| `apps/attendance-service/prisma` | Attendance schema and migrations (built; no seed) | 3.1 |
 | `tsconfig.base.json`, `eslint.config.js`, `.prettierrc` | Shared tooling at the root, no config packages | 1.1 |
 | `compose.yaml`, `Dockerfile` (targets `service`, `web`), `infrastructure/{mysql,nginx}` | Local services, database grants, `/api` proxy, networking and volumes | 1.2 |
 | `apps/*/test`, colocated unit specs, `tests/e2e` | Service integration, unit and browser checks | 1–5 |

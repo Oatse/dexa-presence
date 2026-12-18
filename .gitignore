@@ -2,6 +2,7 @@ node_modules/
 dist/
 coverage/
 apps/workforce-service/src/generated/prisma/
+apps/attendance-service/src/generated/prisma/
 .env
 .env.*
 !.env.example

@@ -9,6 +9,8 @@
 apps/*/src/generated/**
 !apps/workforce-service/prisma/**
 !apps/workforce-service/prisma.config.ts
+!apps/attendance-service/prisma/**
+!apps/attendance-service/prisma.config.ts
 !apps/web/index.html
 !apps/web/vite.config.ts
 !apps/web/public/**

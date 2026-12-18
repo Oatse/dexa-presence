@@ -1,0 +1,48 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum EvidenceType {
+  CHECK_IN
+  CHECK_OUT
+}
+
+model Attendance {
+  id         String               @id @default(uuid()) @db.Char(36)
+  employeeId String               @map("employee_id") @db.Char(36)
+  workDate   DateTime             @map("work_date") @db.Date
+  checkInAt  DateTime             @map("check_in_at") @db.DateTime(3)
+  checkOutAt DateTime?            @map("check_out_at") @db.DateTime(3)
+  createdAt  DateTime             @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt  DateTime             @updatedAt @map("updated_at") @db.DateTime(3)
+  evidences  AttendanceEvidence[]
+
+  @@unique([employeeId, workDate])
+  @@index([workDate, employeeId])
+  @@map("attendances")
+}
+
+model AttendanceEvidence {
+  id             String       @id @default(uuid()) @db.Char(36)
+  attendanceId   String       @map("attendance_id") @db.Char(36)
+  type           EvidenceType
+  storageKey     String       @unique @map("storage_key") @db.VarChar(191)
+  fileSize       Int          @map("file_size")
+  idempotencyKey String       @unique @map("idempotency_key") @db.Char(36)
+  requestHash    String       @map("request_hash") @db.Char(64)
+  fileHash       String?      @map("file_hash") @db.Char(64)
+  deletedAt      DateTime?    @map("deleted_at") @db.DateTime(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.DateTime(3)
+  attendance     Attendance   @relation(fields: [attendanceId], references: [id], onDelete: Restrict)
+
+  @@unique([attendanceId, type])
+  @@index([deletedAt, createdAt])
+  @@index([fileHash])
+  @@map("attendance_evidences")
+}
