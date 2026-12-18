@@ -48,6 +48,11 @@ export class ProblemFilter implements ExceptionFilter {
       'RATE_LIMITED',
       'VALIDATION_FAILED',
       'WEAK_PASSWORD',
+      'FILE_TOO_LARGE',
+      'IMAGE_TOO_LARGE',
+      'UNSUPPORTED_IMAGE',
+      'ALREADY_CHECKED_IN',
+      'IDEMPOTENCY_CONFLICT',
     ];
     const code =
       body &&

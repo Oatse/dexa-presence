@@ -8,10 +8,10 @@
 
 | State | Current value |
 | --- | --- |
-| Completed | Phase 1 except 1.4; Phase 2; 3.1 attendance schema, WIB date and status rules, race-safe check-in and checkout |
-| Next | 3.2 evidence: camera capture, image validation, transactional check-in with private storage. 1.4 waits for the hosting decision |
+| Completed | Phase 1 except 1.4; Phase 2; 3.1 attendance rules; 3.2 camera check-in with validated, privately stored evidence |
+| Next | 3.3 first demo: today's check-ins in an HR list and the protected photo viewer. 1.4 waits for the hosting decision |
 | First demo | Employee signs in, takes a photo and HR sees the saved evidence |
-| Evidence | Root gates pass. `pnpm test:db` (8 attendance write tests against real MySQL in the Compose network) passed twice: duplicate check-in, checkout before check-in, double checkout, 10 concurrent check-ins give one row, 2 concurrent checkouts give one winner, open yesterday does not block today, no checkout across WIB midnight, CHECK rejects checkout before check-in. Each test was seen failing with its safeguard removed. `pnpm test:e2e` still passes. Both run in CI. Locally, build images one at a time if Docker DNS fails under parallel builds |
+| Evidence | Root gates pass. `pnpm test:db` (13 tests, real MySQL) passed twice: check-in writes one row, one evidence and one file; identical replay (also after WIB midnight) returns the original receipt; changed photo or other owner with the same key gives 409; failed transactions and concurrent attempts leave no file. Removing the file cleanup turns 3 tests red. `pnpm test:e2e` (16 tests) passed twice, including a fake-camera check-in through the browser and 413/415 rejections. Stored photos are 0600 in a 0700 directory with no EXIF or ICC. Locally, build images one at a time if Docker DNS fails under parallel builds |
 | Open dependencies | Live MySQL and Redis providers, account limits, Vercel access and submission channel |
 
 ## How to use this plan
@@ -47,7 +47,7 @@
 **Demonstrate camera capture and HR review before building the full directory**
 
 - [x] **3.1 Attendance rules.** Write time-boundary tests, migrations and state derivation. Prevent duplicate sessions and checkout without check-in.
-- [ ] **3.2 Evidence.** Connect the camera, retake and today's card to image validation, transactional check-in and private storage.
+- [x] **3.2 Evidence.** Connect the camera, retake and today's card to image validation, transactional check-in and private storage.
 - [ ] **3.3 First demo.** Show today's check-in in an HR list. Open the protected photo and verify its timestamp against the employee view.
 - [ ] **3.4 Complete the journey.** Connect atomic checkout, personal history, idempotent retries and cleanup. Test concurrent uploads and failure recovery.
 

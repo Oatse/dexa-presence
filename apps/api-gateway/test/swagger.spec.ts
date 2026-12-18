@@ -6,6 +6,7 @@ import request from 'supertest';
 import { InternalClient } from '../src/clients/internal.client';
 import { GATEWAY_CONFIG } from '../src/common/config';
 import { configureApp } from '../src/common/configure-app';
+import { AttendanceController } from '../src/modules/attendance/attendance.controller';
 import { AuthController } from '../src/modules/auth/auth.controller';
 
 describe('Swagger configuration', () => {
@@ -20,7 +21,7 @@ describe('Swagger configuration', () => {
     if (enabled === undefined) delete process.env.DOCS_ENABLED;
     else process.env.DOCS_ENABLED = enabled;
     const module = await Test.createTestingModule({
-      controllers: [AuthController],
+      controllers: [AuthController, AttendanceController],
       providers: [
         { provide: InternalClient, useValue: {} },
         { provide: GATEWAY_CONFIG, useValue: {} },
@@ -51,8 +52,22 @@ describe('Swagger configuration', () => {
         '/api/v1/auth/me',
         '/api/v1/auth/password',
         '/api/v1/auth/logout',
+        '/api/v1/attendances/me/today',
+        '/api/v1/attendances/check-in',
       ]),
     );
+    const checkIn = document.paths['/api/v1/attendances/check-in']!.post!;
+    expect(checkIn.requestBody).toHaveProperty(
+      'content.multipart/form-data.schema.properties.photo.format',
+      'binary',
+    );
+    expect(checkIn.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'Idempotency-Key', required: true }),
+      ]),
+    );
+    for (const status of ['201', '400', '409', '413', '415'])
+      expect(checkIn.responses).toHaveProperty(status);
     expect(document.components?.securitySchemes?.dp_session).toMatchObject({
       type: 'apiKey',
       in: 'cookie',

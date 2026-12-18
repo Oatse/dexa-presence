@@ -27,9 +27,11 @@ describe('attendance internal boundary', () => {
   let app: INestApplication<Server>;
   let logs = '';
   const query = jest.fn().mockResolvedValue([{ result: 1 }]);
+  const findUnique = jest.fn().mockResolvedValue(null);
   const secret = 'fictional-attendance-internal-secret-123456';
   beforeAll(async () => {
     process.env.ATTENDANCE_INTERNAL_SECRET = secret;
+    process.env.PHOTO_DIR = '/nonexistent-photo-dir';
     logging.pinoHttp = [
       logging.pinoHttp as Options,
       new Writable({
@@ -43,7 +45,7 @@ describe('attendance internal boundary', () => {
       imports: [AppModule.register(), ProbeModule],
     })
       .overrideProvider(PrismaService)
-      .useValue({ $queryRaw: query })
+      .useValue({ $queryRaw: query, attendance: { findUnique } })
       .compile();
     app = module.createNestApplication<INestApplication<Server>>();
     await app.init();
@@ -128,5 +130,41 @@ describe('attendance internal boundary', () => {
       'private-body',
     ])
       expect(logs).not.toContain(value);
+  });
+  it('reads the actor only from its header and requires actor, key and JPEG body', async () => {
+    const actor = randomUUID();
+    const today = await request(app.getHttpServer())
+      .get('/internal/attendances/today')
+      .set('X-Internal-Token', secret)
+      .set('X-Actor-Employee-Id', actor)
+      .expect(200);
+    expect(today.body).toMatchObject({ status: 'BELUM_ABSEN' });
+    expect(findUnique).toHaveBeenCalledWith({
+      where: {
+        employeeId_workDate: {
+          employeeId: actor,
+          workDate: expect.any(Date) as Date,
+        },
+      },
+    });
+    await request(app.getHttpServer())
+      .get('/internal/attendances/today')
+      .set('X-Internal-Token', secret)
+      .expect(400);
+    const post = (headers: Record<string, string>, type = 'image/jpeg') =>
+      request(app.getHttpServer())
+        .post('/internal/attendances/check-in')
+        .set({ 'X-Internal-Token': secret, 'Content-Type': type, ...headers })
+        .send(Buffer.from([0xff, 0xd8, 0xff]));
+    await post({ 'Idempotency-Key': randomUUID() }).expect(400);
+    await post({ 'X-Actor-Employee-Id': actor }).expect(400);
+    await post(
+      { 'X-Actor-Employee-Id': actor, 'Idempotency-Key': randomUUID() },
+      'application/octet-stream',
+    ).expect(400);
+    await request(app.getHttpServer())
+      .post('/internal/attendances/check-in')
+      .set('X-Actor-Employee-Id', actor)
+      .expect(401);
   });
 });

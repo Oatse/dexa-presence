@@ -12,9 +12,17 @@ import {
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { isAxiosError } from 'axios';
+import { type AxiosRequestConfig, isAxiosError } from 'axios';
 import { firstValueFrom } from 'rxjs';
 import { GATEWAY_CONFIG, GatewayConfig } from '../common/config';
+
+// Attendance problems the browser may see; anything else becomes a generic upstream error.
+const attendanceProblems: Record<number, string[]> = {
+  400: ['VALIDATION_FAILED'],
+  409: ['ALREADY_CHECKED_IN', 'IDEMPOTENCY_CONFLICT'],
+  413: ['IMAGE_TOO_LARGE'],
+  415: ['UNSUPPORTED_IMAGE'],
+};
 
 @Injectable()
 export class InternalClient {
@@ -23,70 +31,22 @@ export class InternalClient {
     @Inject(GATEWAY_CONFIG) private readonly config: GatewayConfig,
   ) {}
 
-  async auth<T>(
+  auth<T>(
     action: 'login' | 'resolve' | 'logout' | 'password',
     body: object,
     requestId: string,
   ): Promise<T> {
-    const target = this.config.workforce;
-    let connected = false;
-    try {
-      const response = await firstValueFrom(
-        this.http.post<T>(
-          `${target.url.replace(/\/$/, '')}/internal/auth/${action}`,
-          body,
-          {
-            timeout: this.config.timeout,
-            signal: AbortSignal.timeout(this.config.timeout),
-            headers: {
-              'X-Internal-Token': target.secret,
-              'X-Request-Id': requestId,
-            },
-            maxRedirects: 0,
-            transport: {
-              request: (
-                options: RequestOptions,
-                callback: (res: IncomingMessage) => void,
-              ) => {
-                const request = (
-                  options.protocol === 'https:' ? httpsRequest : httpRequest
-                )(options, callback);
-                request.once('socket', (socket) => {
-                  if (socket.connecting)
-                    socket.once('connect', () => {
-                      connected = true;
-                    });
-                  else connected = true;
-                });
-                return request;
-              },
-            },
-          },
-        ),
-      );
-      return response.data;
-    } catch (error) {
-      if (isAxiosError(error)) {
-        if (
-          ['ECONNABORTED', 'ETIMEDOUT', 'ERR_CANCELED'].includes(
-            error.code ?? '',
-          )
-        ) {
-          if (!connected) throw new ServiceUnavailableException();
-          throw new GatewayTimeoutException();
-        }
-        const status = error.response?.status;
-        const data: unknown = error.response?.data;
-        const code =
-          data && typeof data === 'object' && 'code' in data
-            ? data.code
-            : undefined;
+    return this.call<T>(
+      'workforce',
+      { method: 'POST', url: `/internal/auth/${action}`, data: body },
+      requestId,
+      (status, data, code) => {
         if (status === 429 && code === 'RATE_LIMITED') {
           const retry =
             data && typeof data === 'object' && 'retryAfter' in data
               ? data.retryAfter
               : undefined;
-          throw new HttpException(
+          return new HttpException(
             {
               code,
               retryAfter:
@@ -99,17 +59,111 @@ export class InternalClient {
         }
         if (
           status === 401 &&
-          ['INVALID_CREDENTIALS', 'UNAUTHENTICATED'].includes(String(code))
+          ['INVALID_CREDENTIALS', 'UNAUTHENTICATED'].includes(code)
         )
-          throw new HttpException(
+          return new HttpException(
             { code: action === 'resolve' ? 'UNAUTHENTICATED' : code },
             401,
           );
         if (
           status === 400 &&
-          ['VALIDATION_FAILED', 'WEAK_PASSWORD'].includes(String(code))
+          ['VALIDATION_FAILED', 'WEAK_PASSWORD'].includes(code)
         )
-          throw new HttpException({ code }, 400);
+          return new HttpException({ code }, 400);
+      },
+    );
+  }
+
+  /** The actor comes from the resolved session; callers never pass browser input here. */
+  attendance<T>(
+    request: {
+      method: 'GET' | 'POST';
+      path: string;
+      data?: Buffer;
+      headers?: Record<string, string>;
+    },
+    actorId: string,
+    requestId: string,
+  ): Promise<T> {
+    return this.call<T>(
+      'attendance',
+      {
+        method: request.method,
+        url: `/internal/attendances${request.path}`,
+        data: request.data,
+        headers: { ...request.headers, 'X-Actor-Employee-Id': actorId },
+      },
+      requestId,
+      (status, _data, code) => {
+        if (status && attendanceProblems[status]?.includes(code))
+          return new HttpException({ code }, status);
+      },
+    );
+  }
+
+  private async call<T>(
+    service: 'workforce' | 'attendance',
+    request: AxiosRequestConfig,
+    requestId: string,
+    upstreamError: (
+      status: number | undefined,
+      data: unknown,
+      code: string,
+    ) => HttpException | undefined,
+  ): Promise<T> {
+    const target = this.config[service];
+    let connected = false;
+    try {
+      const response = await firstValueFrom(
+        this.http.request<T>({
+          ...request,
+          url: `${target.url.replace(/\/$/, '')}${request.url}`,
+          timeout: this.config.timeout,
+          signal: AbortSignal.timeout(this.config.timeout),
+          headers: {
+            ...request.headers,
+            'X-Internal-Token': target.secret,
+            'X-Request-Id': requestId,
+          },
+          maxRedirects: 0,
+          transport: {
+            request: (
+              options: RequestOptions,
+              callback: (res: IncomingMessage) => void,
+            ) => {
+              const request = (
+                options.protocol === 'https:' ? httpsRequest : httpRequest
+              )(options, callback);
+              request.once('socket', (socket) => {
+                if (socket.connecting)
+                  socket.once('connect', () => {
+                    connected = true;
+                  });
+                else connected = true;
+              });
+              return request;
+            },
+          },
+        }),
+      );
+      return response.data;
+    } catch (error) {
+      if (isAxiosError(error)) {
+        if (
+          ['ECONNABORTED', 'ETIMEDOUT', 'ERR_CANCELED'].includes(
+            error.code ?? '',
+          )
+        ) {
+          if (!connected) throw new ServiceUnavailableException();
+          throw new GatewayTimeoutException();
+        }
+        const data: unknown = error.response?.data;
+        const code =
+          data && typeof data === 'object' && 'code' in data
+            ? String(data.code)
+            : '';
+        const mapped = upstreamError(error.response?.status, data, code);
+        if (mapped) throw mapped;
       }
       throw new ServiceUnavailableException();
     }

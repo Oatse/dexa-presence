@@ -1,4 +1,3 @@
-import { type APIResponse } from '@playwright/test';
 import {
   test,
   prepareSeed,
@@ -14,36 +13,11 @@ import {
   employeeStatus,
   employeeWhere,
   sql,
+  problem,
 } from './support.js';
 
 test.beforeEach(prepareSeed);
 test.afterEach(restoreSeed);
-
-type Problem = {
-  type: string;
-  title: string;
-  status: number;
-  detail: string;
-  code: string;
-  requestId: string;
-};
-async function problem(response: APIResponse, status: number, code: string) {
-  expect(response.status()).toBe(status);
-  expect(response.headers()['content-type']).toContain(
-    'application/problem+json',
-  );
-  const body = (await response.json()) as Problem;
-  expect(body).toEqual({
-    type: 'about:blank',
-    title: expect.any(String),
-    status,
-    detail: expect.any(String),
-    code,
-    requestId: expect.any(String),
-  });
-  expect(body.requestId).toMatch(/^[a-f0-9-]{36}$/);
-  return body;
-}
 
 test('Swagger is public on the gateway and its UI renders under Helmet', async ({
   request,

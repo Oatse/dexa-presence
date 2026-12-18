@@ -13,6 +13,12 @@ export function errorMessage(error: unknown): string {
     VALIDATION_FAILED: 'Periksa kembali data yang Anda masukkan.',
     WEAK_PASSWORD:
       'Kata sandi baru minimal 8 karakter dan harus berbeda dari kata sandi lama.',
+    FILE_TOO_LARGE: 'Ukuran foto melebihi 3 MB. Ambil ulang foto.',
+    IMAGE_TOO_LARGE: 'Resolusi foto terlalu besar. Ambil ulang foto.',
+    UNSUPPORTED_IMAGE: 'Foto tidak dapat dibaca. Ambil ulang foto.',
+    ALREADY_CHECKED_IN: 'Anda sudah absen masuk hari ini.',
+    IDEMPOTENCY_CONFLICT:
+      'Pengiriman foto ini tidak cocok dengan pengiriman sebelumnya. Ambil ulang foto.',
     NOT_FOUND: 'Data yang Anda cari tidak ditemukan.',
     UPSTREAM_UNAVAILABLE:
       'Layanan sedang tidak tersedia. Coba lagi sebentar lagi.',

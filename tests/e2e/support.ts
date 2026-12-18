@@ -9,6 +9,10 @@ import {
   type APIResponse,
 } from '@playwright/test';
 import type { AuthResponse } from '../../packages/contracts/src/index.js';
+import {
+  EMPLOYEE_ID,
+  HR_EMPLOYEE_ID,
+} from '../../apps/workforce-service/prisma/fixture-ids.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const envPath = `${root}.env`;
@@ -48,20 +52,41 @@ export function resetLimits() {
     if (keys.length) compose([...redis, 'DEL', ...keys]);
   }
 }
-export function sql(statement: string) {
+function mysql(service: 'WORKFORCE' | 'ATTENDANCE', statement: string) {
   return compose([
     '-e',
-    `MYSQL_PWD=${env('WORKFORCE_DB_PASSWORD')}`,
+    `MYSQL_PWD=${env(`${service}_DB_PASSWORD`)}`,
     'mysql',
     'mysql',
     '--batch',
     '--skip-column-names',
     '-u',
-    env('WORKFORCE_DB_USER'),
-    'workforce_db',
+    env(`${service}_DB_USER`),
+    `${service.toLowerCase()}_db`,
     '-e',
     statement,
   ]);
+}
+export const sql = (statement: string) => mysql('WORKFORCE', statement);
+export const photoCount = () =>
+  Number(
+    compose([
+      'attendance-service',
+      'sh',
+      '-c',
+      'find "$PHOTO_DIR" -name "*.jpg" | wc -l',
+    ]),
+  );
+/** Clears the seeded users' attendance and every stored photo. */
+export function resetAttendance() {
+  const seeded = `'${HR_EMPLOYEE_ID}', '${EMPLOYEE_ID}'`;
+  mysql(
+    'ATTENDANCE',
+    `DELETE e FROM attendance_evidences e
+    JOIN attendances a ON a.id = e.attendance_id WHERE a.employee_id IN (${seeded});
+    DELETE FROM attendances WHERE employee_id IN (${seeded})`,
+  );
+  compose(['attendance-service', 'sh', '-c', 'rm -f "$PHOTO_DIR"/*.jpg']);
 }
 export const employeeWhere =
   "employee_id = (SELECT id FROM employees WHERE work_email = 'budi@example.com')";
@@ -116,4 +141,34 @@ export function cookie(response: APIResponse) {
   const setCookie = response.headers()['set-cookie'];
   expect(setCookie).toBeTruthy();
   return setCookie!.split(';')[0]!;
+}
+
+type Problem = {
+  type: string;
+  title: string;
+  status: number;
+  detail: string;
+  code: string;
+  requestId: string;
+};
+export async function problem(
+  response: APIResponse,
+  status: number,
+  code: string,
+) {
+  expect(response.status()).toBe(status);
+  expect(response.headers()['content-type']).toContain(
+    'application/problem+json',
+  );
+  const body = (await response.json()) as Problem;
+  expect(body).toEqual({
+    type: 'about:blank',
+    title: expect.any(String),
+    status,
+    detail: expect.any(String),
+    code,
+    requestId: expect.any(String),
+  });
+  expect(body.requestId).toMatch(/^[a-f0-9-]{36}$/);
+  return body;
 }

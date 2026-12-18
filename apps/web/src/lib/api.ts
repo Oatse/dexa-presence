@@ -23,12 +23,17 @@ export async function api<T>(
   options: {
     method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
     body?: unknown;
+    headers?: Record<string, string>;
     signal?: AbortSignal;
   } = {},
 ): Promise<T> {
   const method = options.method ?? 'GET';
-  const headers = new Headers({ Accept: 'application/json' });
-  if (options.body !== undefined)
+  const headers = new Headers({
+    ...options.headers,
+    Accept: 'application/json',
+  });
+  // The browser sets the multipart boundary itself.
+  if (options.body !== undefined && !(options.body instanceof FormData))
     headers.set('Content-Type', 'application/json');
   const session = queryClient.getQueryData<AuthResponse | null>(meKey);
   if (method !== 'GET' && session)
@@ -37,7 +42,10 @@ export async function api<T>(
     method,
     headers,
     credentials: 'same-origin',
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body:
+      options.body instanceof FormData || options.body === undefined
+        ? options.body
+        : JSON.stringify(options.body),
     signal: options.signal,
   });
   if (!response.ok) {

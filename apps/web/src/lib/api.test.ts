@@ -33,6 +33,26 @@ describe('API client', () => {
     expect(new Headers(second[1].headers).get('X-CSRF-Token')).toBe('rotated');
     expect(second[1].body).toBe('{"newPassword":"example"}');
   });
+  it('lets the browser set the multipart type and sends extra headers', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response('{}')));
+    vi.stubGlobal('fetch', fetchMock);
+    queryClient.setQueryData(meKey, actor);
+    const body = new FormData();
+    await api('/attendances/check-in', {
+      method: 'POST',
+      body,
+      headers: { 'Idempotency-Key': 'synthetic-key' },
+    });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    const headers = new Headers(init.headers);
+    expect(init.body).toBe(body);
+    expect(headers.has('Content-Type')).toBe(false);
+    expect(headers.get('Idempotency-Key')).toBe('synthetic-key');
+    expect(headers.get('X-CSRF-Token')).toBe('synthetic-csrf');
+  });
   it('parses problem details and Retry-After', async () => {
     vi.stubGlobal(
       'fetch',
