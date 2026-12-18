@@ -1,6 +1,6 @@
 # Code map
 
-**Target structure.** Only documentation exists today. Paths below describe ownership for the first implementation. Replace them with verified paths as modules land. Follow [PLAN.md](PLAN.md) for current progress.
+**Target structure.** The four apps exist as bootable shells; module paths below are still planned. Replace them with verified paths as modules land. Follow [PLAN.md](PLAN.md) for current progress.
 
 ## Where changes belong
 
@@ -16,7 +16,8 @@
 | `apps/attendance-service/src/modules/attendance` | Check-in/out, date rules, replay and reporting queries | 3.1 |
 | `apps/attendance-service/src/modules/{evidence,storage,retention}` | Media processing, private file adapters and expiry | 3.2, 6.2 |
 | `apps/{workforce-service,attendance-service}/prisma` | Separate schema, migrations and seed per service | 2.1, 3.1 |
-| `packages/{contracts,eslint-config,typescript-config}` | Transport types and shared tooling | 1.1 |
+| `packages/contracts` | Transport types, created with the first shared type | 1.3 |
+| `tsconfig.base.json`, `eslint.config.js`, `.prettierrc` | Shared tooling at the root, no config packages | 1.1 |
 | `compose.yaml`, `infrastructure/mysql`, app Dockerfiles | Local services, database grants, networking and volumes | 1.2 |
 | `apps/*/test`, colocated unit specs, `tests/e2e` | Service integration, unit and browser checks | 1–5 |
 | `.github/workflows/ci.yml` | Reproducible checks | 1.3, 5.1 |

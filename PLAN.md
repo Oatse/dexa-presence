@@ -8,10 +8,10 @@
 
 | State | Current value |
 | --- | --- |
-| Completed | Planning documents only |
-| Next | 1.1 Check tools and configure the pnpm workspace when implementation starts |
+| Completed | 1.1 workspace: Node 26, pnpm 12.29, TypeScript 6.0, four apps build and boot |
+| Next | 1.2 Compose with two MySQL databases, Redis, private volume and readiness checks |
 | First demo | Employee signs in, takes a photo and HR sees the saved evidence |
-| Evidence | No application checks run |
+| Evidence | `pnpm typecheck`, `lint`, `format:check`, `build` pass; services answer on 3000–3002, web on 5173 |
 | Open dependencies | Live MySQL and Redis providers, account limits, Vercel access and submission channel |
 
 ## How to use this plan
@@ -24,7 +24,7 @@
 
 **Boot a working stack**
 
-- [ ] **1.1 Workspace.** Inventory Node, pnpm, Docker and Git. Choose compatible versions, pin the toolchain and create the four [app boundaries](CODEMAP.md). Set strict TS, lint, format and shared scripts.
+- [x] **1.1 Workspace.** Inventory Node, pnpm, Docker and Git. Choose compatible versions, pin the toolchain and create the four [app boundaries](CODEMAP.md). Set strict TS, lint, format and shared scripts.
 - [ ] **1.2 Infrastructure.** Configure Compose, example environment, two MySQL databases and restricted users, Redis and a persistent private volume. Add readiness checks.
 - [ ] **1.3 First request.** Route one gateway call to each service. Enforce internal credentials, propagate a request ID and return bounded timeout errors. Start CI with lint, types and builds.
 - [ ] **1.4 Feasibility.** Check [live deployment constraints](docs/architecture.md#live-demo) against actual account limits. Record unverified items in Handoff. Prepare a local route for each external dependency.
