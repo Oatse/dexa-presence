@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect } from './support.js';
+import { expect, test } from './support.js';
 
 export async function signIn(page: Page, identifier: string, password: string) {
   await page.getByLabel('NIK atau email').fill(identifier);
@@ -67,10 +67,20 @@ export async function audit(page: Page, name: string) {
       ).toBeLessThanOrEqual(navBox!.y);
     }
   }
-  await page.screenshot({
-    path: `test-results/ux-audit/${page.viewportSize()!.width}-${name}.png`,
-    fullPage: true,
-  });
+  // Audit screenshots are evidence, not assertions: Chromium sometimes refuses a full-page capture.
+  await page
+    .screenshot({
+      path: `test-results/ux-audit/${page.viewportSize()!.width}-${name}.png`,
+      fullPage: true,
+    })
+    .catch((error: Error) =>
+      test
+        .info()
+        .annotations.push({
+          type: 'warning',
+          description: `${name}: ${error.message}`,
+        }),
+    );
 }
 
 export async function photos(page: Page, scope: Locator, prefix: string) {

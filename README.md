@@ -36,6 +36,8 @@ pnpm db:migrate   # rerun migrations and the create-only seed (also runs on stac
 pnpm stack:down
 ```
 
+To restart with data kept, run `pnpm stack:down` then `pnpm stack:up`. Avoid `docker compose restart`: it restarts the one-shot migrations before MySQL is ready.
+
 Frontend dev server with hot reload: `pnpm --filter web dev` (http://localhost:5173, proxies `/api` to the gateway).
 
 Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`. Attendance and employee write tests against the stack's MySQL: `pnpm test:db`. End-to-end checks against the running stack: `pnpm test:e2e` (first run `pnpm exec playwright install chromium`). API docs: http://127.0.0.1:3000/docs. Gateway health: `curl 127.0.0.1:3000/health`. Seeded accounts: `hr@example.com` (HR) and `budi@example.com`, passwords in `.env.example`. The seed also adds fictional employees across eight departments (some inactive) and 30 days of synthetic attendance history without photos.
