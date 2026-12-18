@@ -8,10 +8,10 @@
 
 | State | Current value |
 | --- | --- |
-| Completed | 1.1 workspace; 1.2 Compose stack with isolated MySQL users, Redis with auth and AOF, private photo volume |
-| Next | 1.3 Gateway route to each service, internal secrets, request ID, bounded timeouts, `/health`, CI |
+| Completed | 1.1 workspace, 1.2 Compose stack, 1.3 gateway `/health` across Redis and both services with internal tokens, request IDs, 503/504 problems and CI |
+| Next | 1.4 Check live deployment constraints against account limits, then 2.1 Workforce migrations and seed |
 | First demo | Employee signs in, takes a photo and HR sees the saved evidence |
-| Evidence | Root gates pass. `pnpm stack:up` on empty volumes: all healthy, cross-database access denied, MySQL and Redis data survive restart, 3.5 MB upload passes nginx, internal ports closed |
+| Evidence | Root gates pass, 17 Jest tests. Stack: `/health` 200, client `X-Request-Id` replaced, tokenless service call 401, attendance stopped gives 503 within the 3 s timeout. CI not yet observed on GitHub |
 | Open dependencies | Live MySQL and Redis providers, account limits, Vercel access and submission channel |
 
 ## How to use this plan
@@ -26,7 +26,7 @@
 
 - [x] **1.1 Workspace.** Inventory Node, pnpm, Docker and Git. Choose compatible versions, pin the toolchain and create the four [app boundaries](CODEMAP.md). Set strict TS, lint, format and shared scripts.
 - [x] **1.2 Infrastructure.** Configure Compose, example environment, two MySQL databases and restricted users, Redis and a persistent private volume. Add readiness checks.
-- [ ] **1.3 First request.** Route one gateway call to each service. Enforce internal credentials, propagate a request ID and return bounded timeout errors. Start CI with lint, types and builds.
+- [x] **1.3 First request.** Route one gateway call to each service. Enforce internal credentials, propagate a request ID and return bounded timeout errors. Start CI with lint, types and builds.
 - [ ] **1.4 Feasibility.** Check [live deployment constraints](docs/architecture.md#live-demo) against actual account limits. Record unverified items in Handoff. Prepare a local route for each external dependency.
 
 **Exit — V01.** A clean workspace boots and can distinguish a healthy dependency from an unavailable one.

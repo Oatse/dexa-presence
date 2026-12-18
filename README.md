@@ -35,4 +35,6 @@ pnpm stack:up     # web on http://127.0.0.1:8080, gateway on http://127.0.0.1:30
 pnpm stack:down
 ```
 
+Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`. Gateway health: `curl 127.0.0.1:3000/health`.
+
 Start at [Phase 1](PLAN.md#phase-1) or [resume the current step](PLAN.md#handoff). The [first working demo](PLAN.md#phase-3) uses two seeded accounts. Add setup instructions, demo links and test commands here as they are verified.

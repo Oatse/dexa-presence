@@ -1,0 +1,113 @@
+import 'reflect-metadata';
+import type { Server } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { Writable } from 'node:stream';
+import { Controller, Get, INestApplication, Module, Req } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { Request } from 'express';
+import type { Options } from 'pino-http';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { requireEnv } from '../src/common/config';
+import { logging } from '../src/common/logging';
+
+@Controller('probe')
+class ProbeController {
+  @Get()
+  probe(@Req() req: Request) {
+    return { requestId: req.id };
+  }
+}
+
+@Module({ controllers: [ProbeController] })
+class ProbeModule {}
+
+describe('workforce internal boundary', () => {
+  let app: INestApplication<Server>;
+  let logs = '';
+  const secret = 'fictional-workforce-internal-secret-123456';
+  beforeAll(async () => {
+    process.env.WORKFORCE_INTERNAL_SECRET = secret;
+    logging.pinoHttp = [
+      logging.pinoHttp as Options,
+      new Writable({
+        write(chunk: Buffer, _encoding, callback) {
+          logs += chunk.toString();
+          callback();
+        },
+      }),
+    ];
+    const module = await Test.createTestingModule({
+      imports: [AppModule.register(), ProbeModule],
+    }).compile();
+    app = module.createNestApplication<INestApplication<Server>>();
+    await app.init();
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('fails fast on empty configuration', () => {
+    process.env.EMPTY_TEST = ' ';
+    expect(() => requireEnv('EMPTY_TEST')).toThrow(
+      'Missing environment variable',
+    );
+    delete process.env.EMPTY_TEST;
+    expect(() => requireEnv('EMPTY_TEST')).toThrow();
+  });
+  it('rejects missing, wrong-length and equal-length wrong tokens', async () => {
+    await request(app.getHttpServer()).get('/health').expect(401);
+    await request(app.getHttpServer())
+      .get('/health')
+      .set('X-Internal-Token', 'wrong')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/health')
+      .set('X-Internal-Token', 'x'.repeat(secret.length))
+      .expect(401);
+    await request(app.getHttpServer()).get('/probe').expect(401);
+  });
+  it('accepts its configured token', async () => {
+    await request(app.getHttpServer())
+      .get('/health')
+      .set('X-Internal-Token', secret)
+      .expect(200, { status: 'ok', service: 'workforce' });
+  });
+  it('keeps a valid UUID as req.id and response header, replacing invalid IDs', async () => {
+    const id = randomUUID();
+    const valid = await request(app.getHttpServer())
+      .get('/probe')
+      .set('X-Internal-Token', secret)
+      .set('X-Request-Id', id)
+      .expect(200);
+    expect(valid.headers['x-request-id']).toBe(id);
+    expect(valid.body as { requestId: string }).toEqual({ requestId: id });
+    const invalid = await request(app.getHttpServer())
+      .get('/probe')
+      .set('X-Internal-Token', secret)
+      .set('X-Request-Id', 'forged')
+      .expect(200);
+    const replacement = (invalid.body as { requestId: string }).requestId;
+    expect(replacement).toMatch(/^[0-9a-f-]{36}$/);
+    expect(invalid.headers['x-request-id']).toBe(replacement);
+    expect(logs).toContain(id);
+  });
+  it('redacts credentials without logging bodies', async () => {
+    logs = '';
+    await request(app.getHttpServer())
+      .get('/health')
+      .set('X-Internal-Token', secret)
+      .set('Authorization', 'Bearer private-auth')
+      .set('Cookie', 'private-cookie')
+      .send({ password: 'private-body' })
+      .expect(200);
+    expect(logs).toContain('[Redacted]');
+    for (const value of [
+      secret,
+      'private-auth',
+      'private-cookie',
+      'private-body',
+    ])
+      expect(logs).not.toContain(value);
+  });
+});

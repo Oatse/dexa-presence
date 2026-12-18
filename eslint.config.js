@@ -20,4 +20,13 @@ export default defineConfig(
       },
     },
   },
+  {
+    files: ['apps/*/test/**/*.ts'],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        project: ['apps/*/tsconfig.test.json'],
+      },
+    },
+  },
 );
