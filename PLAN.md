@@ -8,10 +8,10 @@
 
 | State | Current value |
 | --- | --- |
-| Completed | Phase 1 except 1.4; 2.1 Workforce persistence; 2.2 authentication; 2.3 web shell with login, forced change, profile, logout and role navigation |
-| Next | 2.4 Swagger examples and an authentication test against real MySQL and Redis. 1.4 waits for the hosting decision |
+| Completed | Phase 1 except 1.4; Phase 2 (workforce persistence, authentication, web shell, Swagger and end-to-end auth checks) |
+| Next | Phase 3.1. 1.4 waits for the hosting decision |
 | First demo | Employee signs in, takes a photo and HR sees the saved evidence |
-| Evidence | Root gates pass, 73 tests (49 Jest, 24 Vitest). Browser run through nginx with separate HR (desktop) and employee (mobile) contexts: role navigation, HR route guard, wrong-password message, forced change, session revoked after password change, logout (reported only after the server confirms). Phase 2 exit (V03 in two browser contexts) not yet automated |
+| Evidence | Root gates pass, 77 unit tests (52 Jest, 25 Vitest). `pnpm test:e2e` (12 Playwright tests against the Compose stack through nginx, real MySQL and Redis) passed twice in a row on one stack and runs in CI. V03: HR (desktop) and employee (mobile) browser contexts signed in at once reach their own screens; API checks cover NIK/email login, identical failures, cookie flags, forced change, Origin/CSRF, session revocation, deactivation, lockout and the IP limit. Swagger at gateway `/docs`, off with `DOCS_ENABLED=false` |
 | Open dependencies | Live MySQL and Redis providers, account limits, Vercel access and submission channel |
 
 ## How to use this plan
@@ -38,7 +38,7 @@
 - [x] **2.1 Persistence.** Add Workforce migrations. Seed one department, one HR administrator and one employee eligible to check in. Make seeding repeatable.
 - [x] **2.2 Authentication.** Implement session creation, password change, logout, CSRF, rate limits and account status checks. Exercise the flow through Gateway.
 - [x] **2.3 Shell.** Establish design tokens, shared API client, role navigation and feedback states. Connect login, forced password change, profile and logout.
-- [ ] **2.4 Contract.** Publish initial Swagger examples and add an authentication test with real MySQL and Redis.
+- [x] **2.4 Contract.** Publish initial Swagger examples and add an authentication test with real MySQL and Redis.
 
 **Exit — V03.** Two browser contexts reach the employee and HR screens through the real Gateway.
 

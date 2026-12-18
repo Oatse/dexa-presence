@@ -1,0 +1,92 @@
+import 'reflect-metadata';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { OpenAPIObject } from '@nestjs/swagger';
+import request from 'supertest';
+import { InternalClient } from '../src/clients/internal.client';
+import { GATEWAY_CONFIG } from '../src/common/config';
+import { configureApp } from '../src/common/configure-app';
+import { AuthController } from '../src/modules/auth/auth.controller';
+
+describe('Swagger configuration', () => {
+  let app: INestApplication;
+  const original = process.env.DOCS_ENABLED;
+  afterEach(async () => {
+    await app?.close();
+    if (original === undefined) delete process.env.DOCS_ENABLED;
+    else process.env.DOCS_ENABLED = original;
+  });
+  async function start(enabled?: string) {
+    if (enabled === undefined) delete process.env.DOCS_ENABLED;
+    else process.env.DOCS_ENABLED = enabled;
+    const module = await Test.createTestingModule({
+      controllers: [AuthController],
+      providers: [
+        { provide: InternalClient, useValue: {} },
+        { provide: GATEWAY_CONFIG, useValue: {} },
+      ],
+    }).compile();
+    app = module.createNestApplication({ logger: false });
+    configureApp(app);
+    await app.init();
+    return app.getHttpServer() as import('node:http').Server;
+  }
+  it('serves unprefixed docs with schemas, examples, cookie security and scoped CSP', async () => {
+    const server = await start();
+    const html = await request(server).get('/docs').expect(200);
+    expect(html.type).toBe('text/html');
+    expect(html.text).toContain('swagger-ui-init.js');
+    expect(html.headers['content-security-policy']).not.toContain(
+      'upgrade-insecure-requests',
+    );
+    const json = await request(server).get('/docs-json').expect(200);
+    const document = json.body as OpenAPIObject;
+    expect(document.info).toMatchObject({
+      title: 'Dexa Presence API',
+      version: '1',
+    });
+    expect(Object.keys(document.paths)).toEqual(
+      expect.arrayContaining([
+        '/api/v1/auth/login',
+        '/api/v1/auth/me',
+        '/api/v1/auth/password',
+        '/api/v1/auth/logout',
+      ]),
+    );
+    expect(document.components?.securitySchemes?.dp_session).toMatchObject({
+      type: 'apiKey',
+      in: 'cookie',
+      name: 'dp_session',
+    });
+    expect(document.components?.schemas).toHaveProperty('ProblemDto');
+    expect(document.components?.schemas).toHaveProperty('AuthResponseDto');
+    const login = document.paths['/api/v1/auth/login']!.post!;
+    for (const status of ['400', '401', '403', '429', '503', '504'])
+      expect(login.responses[status]).toHaveProperty(
+        'content.application/problem+json.schema.$ref',
+        '#/components/schemas/ProblemDto',
+      );
+    expect(document.paths['/api/v1/auth/password']!.patch!.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'X-CSRF-Token',
+          in: 'header',
+          required: true,
+        }),
+      ]),
+    );
+    const api = await request(server)
+      .post('/api/v1/auth/login')
+      .send({})
+      .expect(400);
+    expect(api.headers['content-security-policy']).toContain(
+      'upgrade-insecure-requests',
+    );
+    await request(server).get('/api/v1/docs').expect(404);
+  });
+  it('removes UI, assets and JSON when DOCS_ENABLED=false', async () => {
+    const server = await start('false');
+    for (const path of ['/docs', '/docs-json', '/docs/swagger-ui-init.js'])
+      await request(server).get(path).expect(404);
+  });
+});

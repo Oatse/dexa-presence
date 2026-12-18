@@ -337,7 +337,7 @@ describe('gateway authentication boundary', () => {
   it('rejects missing or wrong csrf, including multipart, and accepts matching csrf', async () => {
     for (const csrf of ['', 'wrong', 'x'.repeat(firstCsrf.length)]) {
       const response = await request(app.getHttpServer())
-        .post('/api/v1/auth/logout')
+        .post('/api/v1/protected')
         .set('Origin', origin)
         .set('Cookie', `dp_session=${firstToken}`)
         .set('X-CSRF-Token', csrf)
@@ -357,6 +357,16 @@ describe('gateway authentication boundary', () => {
       .set('X-CSRF-Token', firstCsrf)
       .attach('photo', Buffer.from('synthetic'), 'photo.jpg')
       .expect(201);
+  });
+
+  it('logs out with a stale csrf token as long as the Origin is allowed', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/logout')
+      .set('Origin', origin)
+      .set('Cookie', `dp_session=${firstToken}`)
+      .set('X-CSRF-Token', 'stale-token-from-another-tab')
+      .expect(204);
+    await me().expect(401);
   });
 
   it('logs out with 204, clears the cookie, and rejects the previous session', async () => {

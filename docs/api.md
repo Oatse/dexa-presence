@@ -27,7 +27,7 @@ Expose minimal `/health` and assessment Swagger at `/docs` outside the prefix. R
 - Evidence reads return JPEG bytes after authorization, with `Cache-Control: private, no-store`. Do not expose storage credentials or raw storage URLs. Represent expiration in attendance detail.
 - Return 200 for reads and updates, 201 for creation and 204 for logout or deactivation. Return problem details with `type`, `title`, `status`, `detail`, stable `code` and `requestId`. Translate codes at the UI boundary.
 - Codes in use: `INVALID_CREDENTIALS`, `UNAUTHENTICATED`, `PASSWORD_CHANGE_REQUIRED`, `CSRF_REJECTED`, `RATE_LIMITED`, `VALIDATION_FAILED`, `WEAK_PASSWORD`, `NOT_FOUND`, `UPSTREAM_UNAVAILABLE`, `UPSTREAM_TIMEOUT`, `INTERNAL_ERROR`. A wrong current password on `PATCH /auth/password` returns 401 `INVALID_CREDENTIALS` while the session stays valid.
-- Mutations require an allowlisted `Origin` and, once signed in, `X-CSRF-Token` with the `csrfToken` from login or `GET /auth/me`.
+- Mutations require an allowlisted `Origin` and, once signed in, `X-CSRF-Token` with the `csrfToken` from login or `GET /auth/me`. Logout needs only the `Origin`, so a tab holding an old token can still sign out.
 
 ## Failure behavior
 

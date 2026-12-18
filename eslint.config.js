@@ -4,7 +4,12 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  globalIgnores(['**/dist/**', '**/src/generated/**']),
+  globalIgnores([
+    '**/dist/**',
+    '**/src/generated/**',
+    'playwright-report/**',
+    'test-results/**',
+  ]),
   {
     files: ['**/*.js'],
     extends: [js.configs.recommended],
@@ -30,6 +35,15 @@ export default defineConfig(
       parserOptions: {
         projectService: false,
         project: ['apps/*/tsconfig.test.json'],
+      },
+    },
+  },
+  {
+    files: ['tests/e2e/**/*.ts', 'playwright.config.ts'],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        project: ['tests/e2e/tsconfig.json'],
       },
     },
   },

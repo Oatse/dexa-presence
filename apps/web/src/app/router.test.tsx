@@ -253,11 +253,27 @@ describe('auth journeys', () => {
       expect(queryClient.getQueryData(meKey)).toBeNull();
     },
   );
-  it('keeps the user signed in when logout cannot reach the server', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+  it.each([
+    [
+      'cannot reach the server',
+      () => Promise.reject(new TypeError('offline')),
+      /Gagal keluar\. Tidak dapat terhubung/,
+    ],
+    [
+      'gets a 503',
+      () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ code: 'UPSTREAM_UNAVAILABLE' }), {
+            status: 503,
+          }),
+        ),
+      /Gagal keluar\. Layanan sedang tidak tersedia/,
+    ],
+  ])('keeps the user signed in when logout %s', async (_, reply, message) => {
+    vi.stubGlobal('fetch', vi.fn(reply));
     mount('/profil');
     await userEvent.click(screen.getByRole('button', { name: 'Keluar' }));
-    expect(await screen.findByText(/Gagal keluar\./)).toBeTruthy();
+    expect(await screen.findByText(message)).toBeTruthy();
     expect(screen.getByLabelText('Lokasi').textContent).toBe('/profil');
     expect(queryClient.getQueryData(meKey)).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Keluar' })).toHaveProperty(
