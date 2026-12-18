@@ -22,7 +22,7 @@ function SessionGuard() {
     );
   if (error)
     return (
-      <main className="mx-auto max-w-xl p-6">
+      <main className="flex min-h-dvh items-center justify-center p-5">
         <ErrorState error={error} retry={() => void refetch()} />
       </main>
     );
