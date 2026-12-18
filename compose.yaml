@@ -43,6 +43,23 @@ services:
       timeout: 3s
       retries: 10
 
+  workforce-migrate:
+    build:
+      context: .
+      target: build
+    working_dir: /workspace/apps/workforce-service
+    environment:
+      DATABASE_URL: mysql://${WORKFORCE_DB_USER:?}:${WORKFORCE_DB_PASSWORD:?}@mysql:3306/workforce_db
+      SEED_HR_PASSWORD: ${SEED_HR_PASSWORD:?}
+      SEED_EMPLOYEE_PASSWORD: ${SEED_EMPLOYEE_PASSWORD:?}
+    volumes:
+      - ./apps/workforce-service/prisma:/workspace/apps/workforce-service/prisma
+    entrypoint: ['pnpm', 'exec']
+    command: ['sh', '-c', 'prisma migrate deploy && prisma db seed']
+    depends_on:
+      mysql:
+        condition: service_healthy
+
   workforce-service:
     build:
       context: .
@@ -55,6 +72,8 @@ services:
       DATABASE_URL: mysql://${WORKFORCE_DB_USER:?}:${WORKFORCE_DB_PASSWORD:?}@mysql:3306/workforce_db
       REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
     depends_on:
+      workforce-migrate:
+        condition: service_completed_successfully
       mysql:
         condition: service_healthy
       redis:

@@ -1,0 +1,65 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum AccountRole {
+  EMPLOYEE
+  HR_ADMIN
+}
+
+model Department {
+  id        String     @id @default(uuid()) @db.Char(36)
+  code      String     @unique @db.VarChar(32)
+  name      String     @unique @db.VarChar(191)
+  createdAt DateTime   @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.DateTime(3)
+  employees Employee[]
+
+  @@map("departments")
+}
+
+model Employee {
+  id             String         @id @default(uuid()) @db.Char(36)
+  employeeNumber Int            @unique @default(autoincrement()) @map("employee_number") @db.UnsignedInt
+  fullName       String         @map("full_name") @db.VarChar(191)
+  workEmail      String         @unique @map("work_email") @db.VarChar(191)
+  departmentId   String         @map("department_id") @db.Char(36)
+  jobTitle       String         @map("job_title") @db.VarChar(191)
+  joinDate       DateTime       @map("join_date") @db.Date
+  status         EmployeeStatus @default(ACTIVE)
+  deactivatedAt  DateTime?      @map("deactivated_at") @db.DateTime(3)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.DateTime(3)
+  department     Department     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  account        Account?
+
+  @@index([status, departmentId])
+  @@map("employees")
+}
+
+model Account {
+  id                 String      @id @default(uuid()) @db.Char(36)
+  employeeId         String      @unique @map("employee_id") @db.Char(36)
+  passwordHash       String      @map("password_hash") @db.VarChar(255)
+  role               AccountRole @default(EMPLOYEE)
+  mustChangePassword Boolean     @default(true) @map("must_change_password")
+  passwordChangedAt  DateTime?   @map("password_changed_at") @db.DateTime(3)
+  lastLoginAt        DateTime?   @map("last_login_at") @db.DateTime(3)
+  sessionVersion     Int         @default(0) @map("session_version")
+  createdAt          DateTime    @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt          DateTime    @updatedAt @map("updated_at") @db.DateTime(3)
+  employee           Employee    @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@map("accounts")
+}

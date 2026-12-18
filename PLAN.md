@@ -8,10 +8,10 @@
 
 | State | Current value |
 | --- | --- |
-| Completed | 1.1 workspace, 1.2 Compose stack, 1.3 gateway `/health` across Redis and both services with internal tokens, request IDs, 503/504 problems and CI |
-| Next | 1.4 Check live deployment constraints against account limits, then 2.1 Workforce migrations and seed |
+| Completed | Phase 1 except 1.4; 2.1 Workforce schema, migration and create-only seed run by `workforce-migrate` before the service starts |
+| Next | 2.2 Authentication through Gateway. 1.4 waits for the hosting decision |
 | First demo | Employee signs in, takes a photo and HR sees the saved evidence |
-| Evidence | Root gates pass, 17 Jest tests. Stack: `/health` 200, client `X-Request-Id` replaced, tokenless service call 401, attendance stopped gives 503 within the 3 s timeout. CI not yet observed on GitHub |
+| Evidence | Root gates pass, 18 Jest tests. Stack: NIKs 1 and 2, Argon2id hashes, seed rerun keeps manual edits, duplicate email rejected, MySQL stopped gives `/health` 503 naming workforce |
 | Open dependencies | Live MySQL and Redis providers, account limits, Vercel access and submission channel |
 
 ## How to use this plan
@@ -35,7 +35,7 @@
 
 **Get both roles signed in**
 
-- [ ] **2.1 Persistence.** Add Workforce migrations. Seed one department, one HR administrator and one employee eligible to check in. Make seeding repeatable.
+- [x] **2.1 Persistence.** Add Workforce migrations. Seed one department, one HR administrator and one employee eligible to check in. Make seeding repeatable.
 - [ ] **2.2 Authentication.** Implement session creation, password change, logout, CSRF, rate limits and account status checks. Exercise the flow through Gateway.
 - [ ] **2.3 Shell.** Establish design tokens, shared API client, role navigation and feedback states. Connect login, forced password change, profile and logout.
 - [ ] **2.4 Contract.** Publish initial Swagger examples and add an authentication test with real MySQL and Redis.

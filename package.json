@@ -15,7 +15,8 @@
     "lint": "pnpm -r lint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "db:migrate": "docker compose run --rm workforce-migrate"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

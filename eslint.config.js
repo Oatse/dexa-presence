@@ -4,7 +4,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  globalIgnores(['**/dist/**']),
+  globalIgnores(['**/dist/**', '**/src/generated/**']),
   {
     files: ['**/*.js'],
     extends: [js.configs.recommended],
@@ -21,7 +21,11 @@ export default defineConfig(
     },
   },
   {
-    files: ['apps/*/test/**/*.ts'],
+    files: [
+      'apps/*/test/**/*.ts',
+      'apps/workforce-service/prisma/**/*.ts',
+      'apps/workforce-service/prisma.config.ts',
+    ],
     languageOptions: {
       parserOptions: {
         projectService: false,

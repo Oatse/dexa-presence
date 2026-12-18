@@ -16,7 +16,8 @@
 | `apps/workforce-service/src/modules/{employees,departments}` | Directory, lifecycle and provisioning transaction | 2.1, 4.1 |
 | `apps/attendance-service/src/modules/attendance` | Check-in/out, date rules, replay and reporting queries | 3.1 |
 | `apps/attendance-service/src/modules/{evidence,storage,retention}` | Media processing, private file adapters and expiry | 3.2, 6.2 |
-| `apps/{workforce-service,attendance-service}/prisma` | Separate schema, migrations and seed per service | 2.1, 3.1 |
+| `apps/workforce-service/{prisma,prisma.config.ts}`, `src/prisma.service.ts` | Workforce schema, migrations, create-only seed, fixture IDs (built) | 2.1 |
+| `apps/attendance-service/prisma` | Attendance schema, migrations and seed | 3.1 |
 | `packages/contracts` | Transport types, created with the first shared type | 1.3 |
 | `tsconfig.base.json`, `eslint.config.js`, `.prettierrc` | Shared tooling at the root, no config packages | 1.1 |
 | `compose.yaml`, `Dockerfile` (targets `service`, `web`), `infrastructure/{mysql,nginx}` | Local services, database grants, `/api` proxy, networking and volumes | 1.2 |
