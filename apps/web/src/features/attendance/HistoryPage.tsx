@@ -58,7 +58,7 @@ export function HistoryPage() {
       <PageHeader title="Riwayat Absensi" />
       <Card className="mb-5 p-4">
         <form
-          key={`${from}-${to}-${history.data?.range.from}-${history.data?.range.to}`}
+          key={`${from}-${to}`}
           className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap"
           onSubmit={(event) => {
             event.preventDefault();

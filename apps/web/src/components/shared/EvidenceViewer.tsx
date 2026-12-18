@@ -23,7 +23,15 @@ export function EvidenceViewer({
   const [error, setError] = useState<unknown>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (!dialog.current?.open) dialog.current?.showModal();
+    const viewer = dialog.current!;
+    const opener = document.activeElement;
+    viewer.showModal();
+    return () => {
+      viewer.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, []);
+  useEffect(() => {
     setUrl(undefined);
     setError(undefined);
     const controller = new AbortController();

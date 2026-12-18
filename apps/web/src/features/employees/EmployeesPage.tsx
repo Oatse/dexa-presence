@@ -37,6 +37,13 @@ const date = new Intl.DateTimeFormat('id-ID', {
 const joinDate = (employee: Employee) =>
   date.format(new Date(employee.joinDate));
 
+function positionMenu(details: HTMLDetailsElement) {
+  const rect = details.getBoundingClientRect();
+  const menu = details.querySelector('div')!;
+  menu.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - 128)}px`;
+  menu.style.left = `${Math.max(8, Math.min(rect.right - 192, window.innerWidth - 200))}px`;
+}
+
 export function EmployeesPage() {
   const client = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -73,7 +80,7 @@ export function EmployeesPage() {
     refetchOnWindowFocus: 'always',
   });
   useEffect(() => {
-    // The menu is position: fixed to escape the table's overflow, so it closes on scroll too.
+    // Native focus can scroll the table while opening a fixed menu.
     function closeMenus(event: Event) {
       if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
       document
@@ -93,9 +100,16 @@ export function EmployeesPage() {
     }
     document.addEventListener('pointerdown', closeMenus);
     document.addEventListener('keydown', closeMenus);
-    window.addEventListener('scroll', closeMenus, true);
+    function moveMenus() {
+      document
+        .querySelectorAll<HTMLDetailsElement>(
+          'details[data-employee-actions][open]',
+        )
+        .forEach(positionMenu);
+    }
+    window.addEventListener('scroll', moveMenus, true);
     return () => {
-      window.removeEventListener('scroll', closeMenus, true);
+      window.removeEventListener('scroll', moveMenus, true);
       document.removeEventListener('pointerdown', closeMenus);
       document.removeEventListener('keydown', closeMenus);
     };
@@ -147,6 +161,7 @@ export function EmployeesPage() {
       );
       setDeactivating(undefined);
       void client.invalidateQueries({ queryKey: ['employees'] });
+      void client.invalidateQueries({ queryKey: ['monitoring'] });
       toast.success(
         deactivate
           ? 'Karyawan berhasil dinonaktifkan.'
@@ -175,11 +190,7 @@ export function EmployeesPage() {
           data-employee-actions
           className="relative"
           onToggle={(event) => {
-            if (!event.currentTarget.open) return;
-            const rect = event.currentTarget.getBoundingClientRect();
-            const menu = event.currentTarget.querySelector('div')!;
-            menu.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - 128)}px`;
-            menu.style.left = `${Math.max(8, rect.right - 192)}px`;
+            if (event.currentTarget.open) positionMenu(event.currentTarget);
           }}
           onClick={(event) => {
             if (!(event.target as HTMLElement).closest('button')) return;

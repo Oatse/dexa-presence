@@ -1,6 +1,6 @@
 import type { AuthResponse } from '@dexa/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import { api, ApiError, meKey, queryClient } from './api';
+import { api, apiBlob, ApiError, meKey, queryClient } from './api';
 import { errorMessage } from './errors';
 
 const actor: AuthResponse = {
@@ -100,3 +100,24 @@ describe('API client', () => {
     expect(queryClient.getQueryData(['private'])).toBeUndefined();
   });
 });
+
+it.each([
+  ['JSON', api, '/attendances/private'],
+  ['photo', apiBlob, '/attendances/private'],
+  ['password', api, '/auth/password'],
+] as const)(
+  'ends a session on a protected 401 without a problem body (%s)',
+  async (_, request, path) => {
+    queryClient.setQueryData(meKey, actor);
+    queryClient.setQueryData(['private'], 'private data');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('Unauthorized', { status: 401 })),
+    );
+    await expect(request(path)).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(queryClient.getQueryData(meKey)).toBeNull();
+    expect(queryClient.getQueryData(['private'])).toBeUndefined();
+  },
+);

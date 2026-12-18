@@ -69,7 +69,6 @@ describe('auth journeys', () => {
   it.each([
     '/masuk',
     '/beranda',
-    '/profil',
     '/karyawan',
     '/monitoring',
     '/riwayat',
@@ -81,6 +80,19 @@ describe('auth journeys', () => {
       await screen.findByRole('heading', { name: 'Ganti kata sandi' }),
     ).toBeTruthy();
     expect(screen.getByLabelText('Lokasi').textContent).toBe('/ganti-password');
+  });
+  it('allows only profile navigation while a password change is required', async () => {
+    mount('/profil', { ...actor, mustChangePassword: true });
+    expect(
+      await screen.findByRole('heading', { name: 'Profil & Keamanan' }),
+    ).toBeTruthy();
+    expect(screen.getByText(actor.fullName, { selector: 'dd' })).toBeTruthy();
+    expect(screen.getAllByRole('link')).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'Profil' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Ubah kata sandi' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Keluar' })).toBeTruthy();
   });
   it('returns a successful login to its guarded target', async () => {
     vi.stubGlobal(

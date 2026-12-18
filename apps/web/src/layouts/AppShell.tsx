@@ -56,7 +56,11 @@ export function AppShell() {
           className="flex max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:border-t max-md:border-border max-md:bg-surface max-md:pb-[env(safe-area-inset-bottom)] md:flex-1 md:flex-col md:gap-6 md:overflow-y-auto md:px-3 md:pt-2"
         >
           {groups
-            .filter((group) => !group.hr || isHr)
+            .filter(
+              (group) =>
+                (!group.hr || isHr) &&
+                (!session?.mustChangePassword || group.title === 'Akun'),
+            )
             .map((group) => (
               <div
                 key={group.title}

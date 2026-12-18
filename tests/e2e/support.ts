@@ -174,3 +174,34 @@ export async function problem(
   expect(body.requestId).toMatch(/^[a-f0-9-]{36}$/);
   return body;
 }
+
+/** Remove only the synthetic employee and evidence created by a UX test. */
+export function removeUxEmployee(email: string) {
+  if (!/^ux-[a-f0-9-]+@example\.com$/.test(email))
+    throw new Error('Expected a synthetic UX email');
+  const id = sql(`SELECT id FROM employees WHERE work_email = '${email}'`);
+  if (!id) return;
+  expect(id).toMatch(/^[a-f0-9-]{36}$/);
+  const keys = attendanceSql(
+    `SELECT e.storage_key FROM attendance_evidences e JOIN attendances a ON a.id = e.attendance_id WHERE a.employee_id = '${id}'`,
+  )
+    .split('\n')
+    .filter(Boolean);
+  for (const key of keys) {
+    expect(key).toMatch(/^[a-f0-9-]{36}$/);
+    compose([
+      'attendance-service',
+      'sh',
+      '-c',
+      'rm -f "$PHOTO_DIR/$1.jpg"',
+      'sh',
+      key,
+    ]);
+  }
+  attendanceSql(
+    `DELETE e FROM attendance_evidences e JOIN attendances a ON a.id = e.attendance_id WHERE a.employee_id = '${id}'; DELETE FROM attendances WHERE employee_id = '${id}'`,
+  );
+  sql(
+    `DELETE FROM accounts WHERE employee_id = '${id}'; DELETE FROM employees WHERE id = '${id}'`,
+  );
+}

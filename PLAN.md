@@ -8,10 +8,10 @@
 
 | State | Current value |
 | --- | --- |
-| Completed | Phase 1 except 1.4; Phase 2; Phase 3; shared UI system; 4.1 employee lifecycle; 4.2 password reset with revocation; 4.3 monitoring (today with whole-roster summary and filters before pagination, HR history including inactive employees, attendance detail, explicit outage state, synthetic 30-day seed) |
-| Next | 4.4 UX (mobile layouts, keyboard navigation, recovery states, rehearse both journeys with an HR-created account), then the Phase 4 exit (V02, V04, V09, V11). 1.4 waits for the hosting decision |
+| Completed | Phase 1 except 1.4; Phase 2; Phase 3; shared UI system; 4.1 employee lifecycle; 4.2 password reset with revocation; 4.3 monitoring (today with whole-roster summary and filters before pagination, HR history including inactive employees, attendance detail, explicit outage state, synthetic 30-day seed); 4.4 UX (reviewer journey with an HR-created account at 1280 and 390 px, keyboard paths, recovery states). Phase 4 exit met |
+| Next | 5.1 automation (gates in CI, flaky tests, secrets, browser errors, authorization), then 5.2 clean-clone rehearsal. 1.4 waits for the hosting decision |
 | First demo | Employee signs in, takes a photo and HR sees the saved evidence |
-| Evidence | Phase 3 exit (V05–V08, V10): root gates pass; `pnpm test:db` (41 tests, real MySQL) and `pnpm test:e2e` (21 tests) each passed twice on one stack. Covered: one row per day, checkout before check-in, across midnight and twice rejected; ten concurrent check-ins or checkouts give one row, one evidence and one file; identical replays (also after midnight) return the original receipt; a changed photo or another owner gets 409; a commit that succeeded but reported failure keeps its photo and returns the receipt; failed writes and storage failures leave no row or file; HR sees the actual submission and both photos; history shows only the owner's rows. Camera recovery is covered with the fake device; a physical phone camera is not yet tested |
+| Evidence | Phase 4 exit (V02, V04, V09, V11): root gates pass; `pnpm test:db` (49 tests, real MySQL) passed and `pnpm test:e2e` (37 tests) passed twice on one stack, including the reviewer journey in two browser contexts at 1280×900 and 390×844 (HR creates the account, forced password change, check-in and check-out with photos, HR today summary, history detail, deactivation revokes the session and history stays with Nonaktif), keyboard paths (skip link, dialogs, menu, tabs, nested photo Escape), recovery (expired session returns to the requested page, offline and gateway errors offer retry, 429 login message, no double submit) and no horizontal scroll on any route. Phase 3 exit (V05–V08, V10) recorded in git history |
 | Open dependencies | Live MySQL and Redis providers, account limits, Vercel access and submission channel |
 
 ## How to use this plan
@@ -60,7 +60,7 @@
 - [x] **4.1 Employee CRUD.** Implement directory, departments, creation, update, logical deletion and reactivation through UI and API. Verify automatic NIK and transactional provisioning.
 - [x] **4.2 Account controls.** Add credential handoff, password reset and immediate revocation. Test restricted actions and target roles.
 - [x] **4.3 Monitoring.** Expand fixtures. Finish daily and historical tabs with batch reads, totals, filters, pagination, inactive history and outage handling.
-- [ ] **4.4 UX.** Complete mobile layouts, keyboard navigation and recovery states. Rehearse both journeys using an HR-created account.
+- [x] **4.4 UX.** Complete mobile layouts, keyboard navigation and recovery states. Rehearse both journeys using an HR-created account.
 
 **Exit — V02, V04, V09, V11.** Both roles complete their journeys without using Swagger or manual database changes.
 

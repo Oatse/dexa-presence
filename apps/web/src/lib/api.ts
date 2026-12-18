@@ -3,7 +3,11 @@ import { QueryClient } from '@tanstack/react-query';
 
 export const meKey = ['me'] as const;
 export const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+  defaultOptions: {
+    // Let fetch fail offline so screens offer retry instead of pausing on a skeleton.
+    queries: { retry: false, staleTime: 60_000, networkMode: 'always' },
+    mutations: { networkMode: 'always' },
+  },
 });
 
 export class ApiError extends Error {
@@ -86,7 +90,12 @@ async function checkResponse(response: Response, path: string) {
         : /^\d+$/.test(retry)
           ? Number(retry)
           : Math.max(0, (Date.parse(retry) - Date.now()) / 1000);
-    if (response.status === 401 && code === 'UNAUTHENTICATED') {
+    // Any other 401 means the session is gone, even one without a problem body.
+    if (
+      response.status === 401 &&
+      path !== '/auth/login' &&
+      !(path === '/auth/password' && code === 'INVALID_CREDENTIALS')
+    ) {
       if (path !== '/auth/me')
         await queryClient.cancelQueries({ queryKey: meKey });
       queryClient.removeQueries({

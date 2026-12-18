@@ -250,7 +250,7 @@ export function MonitoringPage() {
       )}
       <Card className="mb-5 p-4">
         <form
-          key={`${tab}-${q}-${departmentId}-${status}-${from}-${to}-${history.data?.range.from}-${history.data?.range.to}`}
+          key={`${tab}-${q}-${departmentId}-${status}-${from}-${to}`}
           className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap"
           onSubmit={(event) => {
             event.preventDefault();

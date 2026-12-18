@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Wordmark } from '../../components/shared/Wordmark';
 import { Card } from '../../components/ui/card';
 import { ChangePasswordForm } from '../profile/ChangePasswordForm';
@@ -18,6 +18,12 @@ export function ForcedPasswordPage() {
           onSuccess={() => void navigate('/beranda', { replace: true })}
         />
       </Card>
+      <Link
+        to="/profil"
+        className="mr-4 inline-flex min-h-11 items-center text-sm font-medium text-secondary underline underline-offset-4"
+      >
+        Profil
+      </Link>
       <LogoutButton />
     </main>
   );
