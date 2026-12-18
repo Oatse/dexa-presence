@@ -1,5 +1,7 @@
 import type { LabelHTMLAttributes } from 'react';
 
 export function Label(props: LabelHTMLAttributes<HTMLLabelElement>) {
-  return <label className="mb-2 block text-sm font-medium" {...props} />;
+  return (
+    <label className="mb-1.5 block text-sm font-medium text-text" {...props} />
+  );
 }

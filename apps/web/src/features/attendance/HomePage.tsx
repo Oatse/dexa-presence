@@ -4,11 +4,13 @@ import { Camera } from 'lucide-react';
 import type { AttendanceToday } from '@dexa/contracts';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
+import { PageHeader } from '../../components/shared/PageHeader';
 import { ErrorState } from '../../components/shared/ErrorState';
 import { CameraCapture } from './camera/CameraCapture';
 import { StatusBadge } from '../../components/shared/StatusBadge';
-import { wibDate, wibTime } from './wib';
+import { attendanceDuration, wibDate, wibTime } from './wib';
 
 function useMinuteClock() {
   const [now, setNow] = useState(() => new Date());
@@ -20,11 +22,6 @@ function useMinuteClock() {
     return () => clearTimeout(timer);
   }, [now]);
   return now;
-}
-
-function duration(seconds: number) {
-  const minutes = Math.floor(seconds / 60);
-  return `${Math.floor(minutes / 60)} j ${minutes % 60} m`;
 }
 
 export function HomePage() {
@@ -39,79 +36,82 @@ export function HomePage() {
     refetchOnWindowFocus: 'always',
   });
   return (
-    <>
-      <h1>Beranda</h1>
-      <p className="mt-3 text-secondary">{wibDate(now)}</p>
-      <p className="mt-1 text-4xl font-semibold tabular-nums">
-        <time dateTime={now.toISOString()}>{wibTime(now)}</time>{' '}
-        <span className="text-base font-medium text-secondary">WIB</span>
-      </p>
-      <div className="mt-8 max-w-xl">
-        {today.isPending ? (
+    <div className="max-w-2xl">
+      <PageHeader
+        title="Beranda"
+        subtitle={wibDate(now)}
+        actions={
+          <p className="text-3xl font-semibold tracking-tight tabular-nums">
+            <time dateTime={now.toISOString()}>{wibTime(now)}</time>{' '}
+            <span className="text-sm font-medium tracking-normal text-secondary">
+              WIB
+            </span>
+          </p>
+        }
+      />
+      {today.isPending ? (
+        <Card>
           <Skeleton />
-        ) : today.isError ? (
-          <ErrorState error={today.error} retry={() => void today.refetch()} />
-        ) : (
-          <section
-            aria-labelledby="today-title"
-            className="space-y-5 rounded-xl border border-border bg-surface p-6"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <h2 id="today-title" className="text-lg font-semibold">
-                Absensi hari ini
-              </h2>
-              <StatusBadge status={today.data.status} />
-            </div>
-            <dl className="grid grid-cols-2 gap-4 text-sm">
-              <div>
-                <dt className="text-secondary">Masuk</dt>
-                <dd className="mt-1 text-lg font-semibold tabular-nums">
-                  {today.data.checkInAt
-                    ? `${wibTime(today.data.checkInAt)} WIB`
-                    : '—'}
+        </Card>
+      ) : today.isError ? (
+        <ErrorState error={today.error} retry={() => void today.refetch()} />
+      ) : (
+        <Card aria-labelledby="today-title" className="p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="today-title" className="text-base font-semibold">
+              Absensi hari ini
+            </h2>
+            <StatusBadge status={today.data.status} />
+          </div>
+          <dl className="mt-5 flex divide-x divide-divider rounded-xl border border-divider">
+            {[
+              [
+                'Masuk',
+                today.data.checkInAt
+                  ? `${wibTime(today.data.checkInAt)} WIB`
+                  : '—',
+              ],
+              [
+                'Pulang',
+                today.data.checkOutAt
+                  ? `${wibTime(today.data.checkOutAt)} WIB`
+                  : '—',
+              ],
+              ...(today.data.durationSeconds === null
+                ? []
+                : [['Durasi', attendanceDuration(today.data.durationSeconds)]]),
+            ].map(([label, value]) => (
+              <div key={label} className="min-w-0 flex-1 px-3 py-3 sm:px-4">
+                <dt className="text-xs text-secondary">{label}</dt>
+                <dd className="mt-1 font-semibold whitespace-nowrap tabular-nums sm:text-lg">
+                  {value}
                 </dd>
               </div>
-              <div>
-                <dt className="text-secondary">Pulang</dt>
-                <dd className="mt-1 text-lg font-semibold tabular-nums">
-                  {today.data.checkOutAt
-                    ? `${wibTime(today.data.checkOutAt)} WIB`
-                    : '—'}
-                </dd>
-              </div>
-              {today.data.durationSeconds !== null && (
-                <div>
-                  <dt className="text-secondary">Durasi</dt>
-                  <dd className="mt-1 font-semibold">
-                    {duration(today.data.durationSeconds)}
-                  </dd>
-                </div>
-              )}
-            </dl>
-            {(today.data.status === 'BELUM_ABSEN' ||
-              today.data.status === 'SEDANG_BEKERJA') && (
-              <Button
-                className="w-full"
-                onClick={() =>
-                  setCapturing(
-                    today.data.status === 'BELUM_ABSEN'
-                      ? 'check-in'
-                      : 'check-out',
-                  )
-                }
-              >
-                <Camera size={18} aria-hidden="true" />
-                {today.data.status === 'BELUM_ABSEN'
-                  ? 'Absen Masuk'
-                  : 'Absen Pulang'}
-              </Button>
-            )}
-          </section>
-        )}
-      </div>
+            ))}
+          </dl>
+          {(today.data.status === 'BELUM_ABSEN' ||
+            today.data.status === 'SEDANG_BEKERJA') && (
+            <Button
+              className="mt-5 w-full"
+              onClick={() =>
+                setCapturing(
+                  today.data.status === 'BELUM_ABSEN'
+                    ? 'check-in'
+                    : 'check-out',
+                )
+              }
+            >
+              <Camera size={18} aria-hidden="true" />
+              {today.data.status === 'BELUM_ABSEN'
+                ? 'Absen Masuk'
+                : 'Absen Pulang'}
+            </Button>
+          )}
+        </Card>
+      )}
       {capturing && (
         <CameraCapture action={capturing} onClose={() => setCapturing(null)} />
       )}
-    </>
+    </div>
   );
 }

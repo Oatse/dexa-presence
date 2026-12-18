@@ -5,14 +5,32 @@
   --color-primary: #b0211a;
   --color-primary-hover: #951c16;
   --color-primary-soft: #fef3f2;
-  --color-canvas: #f8f9fa;
+  --color-canvas: #f4f5f7;
   --color-surface: #ffffff;
+  --color-subtle: #f8f9fa;
   --color-border: #e5e7eb;
+  --color-border-strong: #d4d4d8;
+  --color-divider: #eef0f2;
   --color-text: #18181b;
   --color-secondary: #52525b;
+  --color-muted: #67676f;
+
+  /* Status pills: tinted surface + dark text, each at least 6:1. Red stays reserved for actions. */
+  --color-neutral-soft: #f1f2f4;
+  --color-neutral-strong: #3f3f46;
+  --color-info-soft: #e6f4fd;
+  --color-info-strong: #0b5a85;
+  --color-success-soft: #e7f6ee;
+  --color-success-strong: #14653a;
+  --color-warning-soft: #fdf3dc;
+  --color-warning-strong: #8a4b06;
+
   --font-sans: 'Inter Variable', sans-serif;
   --radius-lg: 8px;
   --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --shadow-xs: 0 1px 2px rgb(16 24 40 / 0.04);
+  --shadow-sm: 0 1px 3px rgb(16 24 40 / 0.06), 0 1px 2px rgb(16 24 40 / 0.04);
   --default-transition-duration: 200ms;
 }
 
@@ -21,11 +39,14 @@
     margin: 0;
     background: var(--color-canvas);
     color: var(--color-text);
+    font-feature-settings: 'cv11';
+    -webkit-font-smoothing: antialiased;
   }
   button,
   a,
   input {
     -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
   }
   button:not(:disabled),
   a {
@@ -36,9 +57,29 @@
     outline-offset: 3px;
   }
   h1 {
-    font-size: 1.75rem;
+    font-size: 1.625rem;
+    line-height: 1.2;
     font-weight: 650;
-    letter-spacing: -0.035em;
+    letter-spacing: -0.03em;
+  }
+}
+
+@layer components {
+  /* Shared table look; a layer so per-cell utilities still win. */
+  .data-table tbody tr {
+    border-top: 1px solid var(--color-divider);
+    transition: background-color 150ms;
+  }
+  .data-table tbody tr:hover {
+    background: var(--color-subtle);
+  }
+  .data-table td,
+  .data-table tbody th {
+    padding: 0.75rem 1.25rem;
+    vertical-align: middle;
+  }
+  .data-table tbody th {
+    font-weight: 500;
   }
 }
 

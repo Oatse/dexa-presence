@@ -50,7 +50,7 @@ export function ChangePasswordForm({ onSuccess }: { onSuccess?: () => void }) {
   });
   return (
     <form
-      className="mt-6 max-w-md space-y-5"
+      className="mt-6 space-y-5"
       onSubmit={(event) => void submit(event)}
       noValidate
     >

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ImageOff, X } from 'lucide-react';
 import { ApiError, apiBlob } from '../../lib/api';
 import { Button } from '../../components/ui/button';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -52,19 +53,28 @@ export function EvidenceViewer({
         event.preventDefault();
         onClose();
       }}
-      className="m-auto w-full max-w-lg rounded-xl bg-surface p-5 backdrop:bg-black/60"
+      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl bg-surface p-0 shadow-sm backdrop:bg-zinc-950/60"
     >
-      <div className="mb-4 flex items-center justify-between gap-4">
-        <h2 id="evidence-title" className="text-lg font-semibold">
+      <div className="flex items-center justify-between gap-4 border-b border-divider py-3 pr-3 pl-5">
+        <h2 id="evidence-title" className="text-base font-semibold">
           {title}
         </h2>
-        <Button variant="secondary" onClick={onClose}>
-          Tutup foto
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Tutup foto"
+          onClick={onClose}
+        >
+          <X size={18} aria-hidden="true" />
         </Button>
       </div>
-      <figure>
+      <figure className="m-0 p-5">
         {error ? (
-          <div role="alert">
+          <div
+            role="alert"
+            className="flex flex-col items-center gap-3 rounded-xl bg-subtle px-6 py-10 text-center text-sm text-secondary"
+          >
+            <ImageOff size={22} aria-hidden="true" />
             <p>
               {error instanceof ApiError && error.status === 404
                 ? 'Foto tidak tersedia. Foto mungkin sudah kedaluwarsa atau dihapus.'
@@ -84,12 +94,14 @@ export function EvidenceViewer({
             src={url}
             alt={title}
             onError={() => setError(new Error('Image unavailable'))}
-            className="max-h-[70dvh] w-full rounded-lg object-contain"
+            className="max-h-[65dvh] w-full rounded-xl bg-zinc-950 object-contain"
           />
         ) : (
           <Skeleton />
         )}
-        <figcaption className="mt-4 text-sm">{caption}</figcaption>
+        <figcaption className="mt-4 text-sm text-secondary tabular-nums">
+          {caption}
+        </figcaption>
       </figure>
     </dialog>
   );

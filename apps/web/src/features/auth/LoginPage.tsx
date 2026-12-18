@@ -1,6 +1,7 @@
 import type { AuthResponse } from '@dexa/contracts';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
+import { UserRound } from 'lucide-react';
 import { z } from 'zod';
 import { api, meKey, queryClient } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
@@ -10,6 +11,7 @@ import { Label } from '../../components/ui/label';
 import { PasswordField } from '../../components/shared/PasswordField';
 import { Wordmark } from '../../components/shared/Wordmark';
 import { FormError } from '../../components/shared/FormError';
+import { Card } from '../../components/ui/card';
 
 const schema = z.object({
   identifier: z.string().trim().min(1, 'Masukkan NIK atau email.'),
@@ -35,14 +37,14 @@ export function LoginPage() {
   });
   return (
     <main className="flex min-h-dvh items-center justify-center px-5 py-12">
-      <section className="w-full max-w-md rounded-xl border border-border bg-surface p-6 sm:p-10">
+      <Card className="w-full max-w-sm p-6 sm:p-8">
         <Wordmark />
-        <h1 className="mt-10">Selamat datang</h1>
-        <p className="mt-2 text-sm text-secondary">
+        <h1 className="mt-8">Selamat datang</h1>
+        <p className="mt-1.5 text-sm text-secondary">
           Masuk untuk mengakses ruang kerja Anda.
         </p>
         <form
-          className="mt-8 space-y-5"
+          className="mt-6 space-y-4"
           onSubmit={(event) => void submit(event)}
           noValidate
         >
@@ -51,6 +53,7 @@ export function LoginPage() {
             <Input
               id="identifier"
               autoComplete="username"
+              icon={<UserRound size={18} />}
               aria-invalid={!!errors.identifier}
               aria-describedby={
                 errors.identifier ? 'identifier-error' : undefined
@@ -58,7 +61,10 @@ export function LoginPage() {
               {...register('identifier')}
             />
             {errors.identifier && (
-              <p id="identifier-error" className="mt-2 text-sm">
+              <p
+                id="identifier-error"
+                className="mt-1.5 text-sm text-warning-strong"
+              >
                 {errors.identifier.message}
               </p>
             )}
@@ -75,7 +81,7 @@ export function LoginPage() {
             {isSubmitting ? 'Sedang masuk…' : 'Masuk'}
           </Button>
         </form>
-      </section>
+      </Card>
     </main>
   );
 }

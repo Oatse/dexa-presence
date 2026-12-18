@@ -24,3 +24,5 @@ export const attendanceDuration = (seconds: number | null) =>
   seconds === null
     ? '—'
     : `${Math.floor(seconds / 3600)} j ${Math.floor((seconds % 3600) / 60)} m`;
+export const wibTimeLabel = (instant: string | null) =>
+  instant ? `${wibTime(instant)} WIB` : '—';

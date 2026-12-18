@@ -104,3 +104,26 @@ it('shows an empty range and can retry an upstream failure', async () => {
     await screen.findByText('Belum ada absensi pada rentang ini.'),
   ).toBeTruthy();
 });
+
+it('rejects a reversed or over-366-day range without calling the server', async () => {
+  const fetchMock = vi.fn(() =>
+    Promise.resolve(new Response(JSON.stringify(response))),
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  show();
+  await screen.findByRole('table');
+  const calls = fetchMock.mock.calls.length;
+  for (const from of ['2026-12-19', '2025-12-17']) {
+    await userEvent.clear(screen.getByLabelText('Dari'));
+    await userEvent.type(screen.getByLabelText('Dari'), from);
+    await userEvent.click(screen.getByRole('button', { name: 'Terapkan' }));
+    expect(screen.getByText(/paling lama 366 hari/)).toBeTruthy();
+    expect(screen.getByTestId('location').textContent).toBe('?halaman=2');
+  }
+  // 2025-12-18 → 2026-12-18 is exactly 366 dates and is accepted.
+  await userEvent.clear(screen.getByLabelText('Dari'));
+  await userEvent.type(screen.getByLabelText('Dari'), '2025-12-18');
+  await userEvent.click(screen.getByRole('button', { name: 'Terapkan' }));
+  expect(screen.queryByText(/paling lama 366 hari/)).toBeNull();
+  expect(fetchMock.mock.calls.length).toBeGreaterThan(calls);
+});

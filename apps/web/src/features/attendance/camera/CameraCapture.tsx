@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { X } from 'lucide-react';
+import { Camera, CameraOff, RotateCcw, Send, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { AttendanceReceipt } from '@dexa/contracts';
 import { api, ApiError } from '../../../lib/api';
@@ -107,13 +107,14 @@ export function CameraCapture({
       aria-labelledby="camera-title"
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        // Closing mid-send would hide whether the record landed.
+        if (!submit.isPending) onClose();
       }}
-      className="m-0 h-dvh max-h-none w-full max-w-none bg-surface p-0 backdrop:bg-black/60 md:m-auto md:h-auto md:max-w-lg md:rounded-xl"
+      className="m-0 h-dvh max-h-none w-full max-w-none bg-surface p-0 backdrop:bg-zinc-950/60 md:m-auto md:h-fit md:max-w-lg md:rounded-2xl md:shadow-sm"
     >
-      <div className="flex h-full flex-col gap-4 p-5">
-        <div className="flex items-center justify-between">
-          <h2 id="camera-title" className="text-lg font-semibold">
+      <div className="flex h-full flex-col gap-4 p-5 pt-3">
+        <div className="-mr-2 flex items-center justify-between">
+          <h2 id="camera-title" className="text-base font-semibold">
             {shot
               ? 'Periksa foto'
               : action === 'check-in'
@@ -121,14 +122,16 @@ export function CameraCapture({
                 : 'Absen Pulang'}
           </h2>
           <Button
-            variant="secondary"
+            variant="ghost"
+            size="icon"
             aria-label="Tutup kamera"
+            disabled={submit.isPending}
             onClick={onClose}
           >
             <X size={18} aria-hidden="true" />
           </Button>
         </div>
-        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg bg-black">
+        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl bg-zinc-950 md:aspect-[4/3] md:flex-none">
           {/* Mirrored for a natural selfie view; the captured image is not. */}
           <video
             ref={camera.videoRef}
@@ -148,7 +151,7 @@ export function CameraCapture({
         </div>
         {camera.error ? (
           <div role="alert" className="space-y-3 text-sm">
-            <p>{guidance[camera.error]}</p>
+            <FormError message={guidance[camera.error]} icon={CameraOff} />
             <p className="text-secondary">
               Jika masih gagal, gunakan perangkat lain atau hubungi HR.
             </p>
@@ -167,12 +170,14 @@ export function CameraCapture({
                 disabled={submit.isPending}
                 onClick={retake}
               >
+                <RotateCcw size={16} aria-hidden="true" />
                 Ambil ulang
               </Button>
               <Button
                 disabled={submit.isPending}
                 onClick={() => submit.mutate(shot)}
               >
+                <Send size={16} aria-hidden="true" />
                 {submit.isPending
                   ? 'Mengirim…'
                   : submit.isError
@@ -195,6 +200,7 @@ export function CameraCapture({
               disabled={!camera.ready}
               onClick={() => void capture()}
             >
+              <Camera size={18} aria-hidden="true" />
               Ambil foto
             </Button>
           </div>

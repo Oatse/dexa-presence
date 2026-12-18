@@ -14,7 +14,7 @@ Use Indonesian copy, an original Dexa Presence wordmark and a restrained enterpr
 | Type / icons | Geist or Inter, tabular numerals for time, Lucide |
 | Rhythm | 4px scale, 8–12px corners, restrained 150–250ms transitions |
 
-Reserve red for primary actions, selected navigation and focus. Combine destructive actions with an explicit verb, icon and confirmation. Label every status in text. Target WCAG 2.2 AA and verify before claiming conformance.
+Reserve red for primary actions, selected navigation and focus. Combine destructive actions with an explicit verb, icon and confirmation. Label every status in text. Status pills: Belum Absen grey, Sedang Bekerja blue, Selesai green, Belum Lengkap amber; form errors use amber, never red. Target WCAG 2.2 AA and verify before claiming conformance.
 
 ## Build in journey order
 

@@ -5,17 +5,22 @@ import type {
   AttendanceHistoryItem,
   AttendanceHistoryResponse,
 } from '@dexa/contracts';
+import { CalendarSearch, Image as ImageIcon } from 'lucide-react';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
+import { Card } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
+import { PageHeader } from '../../components/shared/PageHeader';
+import { DataTable } from '../../components/shared/DataTable';
+import { EmptyState } from '../../components/shared/EmptyState';
+import { Pagination } from '../../components/shared/Pagination';
+import { FormError } from '../../components/shared/FormError';
 import { ErrorState } from '../../components/shared/ErrorState';
 import { StatusBadge } from '../../components/shared/StatusBadge';
 import { EvidenceViewer } from '../../components/shared/EvidenceViewer';
-import { attendanceDuration, wibTime, wibWorkDate } from './wib';
-
-const time = (value: string | null) => (value ? `${wibTime(value)} WIB` : '—');
+import { attendanceDuration, wibTimeLabel, wibWorkDate } from './wib';
 
 export function HistoryPage() {
   const [params, setParams] = useSearchParams();
@@ -27,6 +32,7 @@ export function HistoryPage() {
     row: AttendanceHistoryItem;
     type: 'CHECK_IN' | 'CHECK_OUT';
   }>();
+  const [rangeError, setRangeError] = useState<string>();
   const history = useQuery({
     queryKey: ['attendance', 'history', page, from, to],
     queryFn: ({ signal }) => {
@@ -39,21 +45,23 @@ export function HistoryPage() {
     },
     refetchOnWindowFocus: 'always',
   });
-  const photo = (row: AttendanceHistoryItem) =>
+  const photo = (row: AttendanceHistoryItem, size: 'sm' | 'md') =>
     row.evidence.length ? (
       <div className="flex flex-wrap gap-2">
         {row.evidence.map((type) => (
           <Button
             key={type}
             variant="secondary"
+            size={size}
             onClick={() => setSelected({ row, type })}
           >
+            <ImageIcon size={15} aria-hidden="true" />
             {type === 'CHECK_IN' ? 'Foto masuk' : 'Foto pulang'}
           </Button>
         ))}
       </div>
     ) : (
-      <span>Foto tidak tersedia.</span>
+      <span className="text-sm text-muted">Foto tidak tersedia.</span>
     );
   function navigate(next: number) {
     setParams((previous) => {
@@ -64,169 +72,163 @@ export function HistoryPage() {
   }
   return (
     <>
-      <h1>Riwayat Absensi</h1>
-      <form
-        key={`${from}-${to}-${history.data?.range.from}-${history.data?.range.to}`}
-        className="mt-6 flex flex-wrap items-end gap-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const form = new FormData(event.currentTarget);
-          setParams((previous) => {
-            const updated = new URLSearchParams(previous);
-            for (const name of ['dari', 'sampai']) {
-              const date = form.get(name);
-              if (typeof date === 'string' && date) updated.set(name, date);
-              else updated.delete(name);
+      <PageHeader title="Riwayat Absensi" />
+      <Card className="mb-5 p-4">
+        <form
+          key={`${from}-${to}-${history.data?.range.from}-${history.data?.range.to}`}
+          className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            const [start, end] = [form.get('dari'), form.get('sampai')].map(
+              (date) => (typeof date === 'string' ? date : ''),
+            ) as [string, string];
+            const days = (Date.parse(end) - Date.parse(start)) / 86_400_000 + 1;
+            // Same bounds the server enforces; a retry could never fix them.
+            if (start && end && !(days >= 1 && days <= 366)) {
+              setRangeError(
+                'Tanggal Sampai harus setelah Dari, paling lama 366 hari.',
+              );
+              return;
             }
-            updated.delete('halaman');
-            return updated;
-          });
-        }}
-      >
-        <div className="space-y-2">
-          <Label htmlFor="history-from">Dari</Label>
-          <Input
-            id="history-from"
-            name="dari"
-            type="date"
-            defaultValue={from ?? history.data?.range.from ?? ''}
-          />
+            setRangeError(undefined);
+            setParams((previous) => {
+              const updated = new URLSearchParams(previous);
+              for (const name of ['dari', 'sampai']) {
+                const date = form.get(name);
+                if (typeof date === 'string' && date) updated.set(name, date);
+                else updated.delete(name);
+              }
+              updated.delete('halaman');
+              return updated;
+            });
+          }}
+        >
+          <div className="sm:w-44">
+            <Label htmlFor="history-from">Dari</Label>
+            <Input
+              id="history-from"
+              name="dari"
+              type="date"
+              defaultValue={from ?? history.data?.range.from ?? ''}
+            />
+          </div>
+          <div className="sm:w-44">
+            <Label htmlFor="history-to">Sampai</Label>
+            <Input
+              id="history-to"
+              name="sampai"
+              type="date"
+              defaultValue={to ?? history.data?.range.to ?? ''}
+            />
+          </div>
+          <Button type="submit" className="col-span-2 sm:col-span-1">
+            Terapkan
+          </Button>
+        </form>
+        <div className="[&:has(p)]:mt-3">
+          <FormError message={rangeError} />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="history-to">Sampai</Label>
-          <Input
-            id="history-to"
-            name="sampai"
-            type="date"
-            defaultValue={to ?? history.data?.range.to ?? ''}
-          />
-        </div>
-        <Button type="submit">Terapkan</Button>
-      </form>
-      <div className="mt-8">
-        {history.isPending ? (
+      </Card>
+      {history.isPending ? (
+        <Card>
           <Skeleton />
-        ) : history.isError ? (
-          <ErrorState
-            error={history.error}
-            retry={() => void history.refetch()}
-          />
-        ) : (
-          <>
-            {history.data.data.length === 0 ? (
-              <p>Belum ada absensi pada rentang ini.</p>
-            ) : (
-              <>
-                <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface md:block">
-                  <table className="w-full text-left text-sm">
-                    <caption className="sr-only">
-                      Riwayat absensi pribadi
-                    </caption>
-                    <thead>
-                      <tr>
-                        {[
-                          'Tanggal',
-                          'Status',
-                          'Masuk',
-                          'Pulang',
-                          'Durasi',
-                          'Foto',
-                        ].map((title) => (
-                          <th
-                            key={title}
-                            scope="col"
-                            className="border-b border-border p-4"
-                          >
-                            {title}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {history.data.data.map((row) => (
-                        <tr key={row.attendanceId}>
-                          <th scope="row" className="p-4 font-medium">
-                            {wibWorkDate(row.workDate)}
-                          </th>
-                          <td className="p-4">
-                            <StatusBadge status={row.status} />
-                          </td>
-                          <td className="whitespace-nowrap p-4">
-                            {time(row.checkInAt)}
-                          </td>
-                          <td className="whitespace-nowrap p-4">
-                            {time(row.checkOutAt)}
-                          </td>
-                          <td className="whitespace-nowrap p-4">
-                            {attendanceDuration(row.durationSeconds)}
-                          </td>
-                          <td className="p-4">{photo(row)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="space-y-4 md:hidden">
-                  {history.data.data.map((row) => (
-                    <article
-                      key={row.attendanceId}
-                      aria-label={wibWorkDate(row.workDate)}
-                      className="space-y-3 rounded-xl border border-border bg-surface p-4"
-                    >
-                      <h2 className="font-semibold">
+        </Card>
+      ) : history.isError ? (
+        <ErrorState
+          error={history.error}
+          retry={() => void history.refetch()}
+        />
+      ) : (
+        <>
+          {history.data.data.length === 0 ? (
+            <EmptyState
+              icon={CalendarSearch}
+              message="Belum ada absensi pada rentang ini."
+            />
+          ) : (
+            <>
+              <DataTable
+                caption="Riwayat absensi pribadi"
+                columns={[
+                  'Tanggal',
+                  'Status',
+                  'Masuk',
+                  'Pulang',
+                  'Durasi',
+                  'Foto',
+                ]}
+              >
+                {history.data.data.map((row) => (
+                  <tr key={row.attendanceId}>
+                    <th scope="row" className="whitespace-nowrap">
+                      {wibWorkDate(row.workDate)}
+                    </th>
+                    <td>
+                      <StatusBadge status={row.status} />
+                    </td>
+                    <td className="whitespace-nowrap tabular-nums">
+                      {wibTimeLabel(row.checkInAt)}
+                    </td>
+                    <td className="whitespace-nowrap tabular-nums">
+                      {wibTimeLabel(row.checkOutAt)}
+                    </td>
+                    <td className="whitespace-nowrap tabular-nums text-secondary">
+                      {attendanceDuration(row.durationSeconds)}
+                    </td>
+                    <td>{photo(row, 'sm')}</td>
+                  </tr>
+                ))}
+              </DataTable>
+              <div className="space-y-3 md:hidden">
+                {history.data.data.map((row) => (
+                  <Card
+                    as="article"
+                    key={row.attendanceId}
+                    aria-label={wibWorkDate(row.workDate)}
+                    className="space-y-4 p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <h2 className="text-sm font-semibold">
                         {wibWorkDate(row.workDate)}
                       </h2>
                       <StatusBadge status={row.status} />
-                      <dl className="grid grid-cols-3 gap-4 text-sm">
-                        {[
-                          ['Masuk', time(row.checkInAt)],
-                          ['Pulang', time(row.checkOutAt)],
-                          ['Durasi', attendanceDuration(row.durationSeconds)],
-                        ].map(([label, text]) => (
-                          <div key={label}>
-                            <dt>{label}</dt>
-                            <dd>{text}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                      {photo(row)}
-                    </article>
-                  ))}
-                </div>
-              </>
-            )}
-            <nav
-              aria-label="Halaman riwayat"
-              className="mt-6 flex flex-wrap items-center justify-between gap-3"
-            >
-              <Button
-                variant="secondary"
-                disabled={page <= 1}
-                onClick={() => navigate(page - 1)}
-              >
-                Sebelumnya
-              </Button>
-              <p className="order-first w-full text-center text-sm sm:order-none sm:w-auto">
-                Halaman {page} dari {Math.max(1, history.data.meta.totalPages)}
-              </p>
-              <Button
-                variant="secondary"
-                disabled={page >= history.data.meta.totalPages}
-                onClick={() => navigate(page + 1)}
-              >
-                Berikutnya
-              </Button>
-            </nav>
-          </>
-        )}
-      </div>
+                    </div>
+                    <dl className="grid grid-cols-3 gap-3 rounded-xl bg-subtle p-3 text-sm">
+                      {[
+                        ['Masuk', wibTimeLabel(row.checkInAt)],
+                        ['Pulang', wibTimeLabel(row.checkOutAt)],
+                        ['Durasi', attendanceDuration(row.durationSeconds)],
+                      ].map(([label, text]) => (
+                        <div key={label}>
+                          <dt className="text-xs text-secondary">{label}</dt>
+                          <dd className="mt-1 font-medium tabular-nums">
+                            {text}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                    {photo(row, 'md')}
+                  </Card>
+                ))}
+              </div>
+            </>
+          )}
+          <Pagination
+            label="Halaman riwayat"
+            page={page}
+            totalPages={history.data.meta.totalPages}
+            onPage={navigate}
+          />
+        </>
+      )}
       {selected && (
         <EvidenceViewer
           key={`${selected.row.attendanceId}-${selected.type}`}
           attendanceId={selected.row.attendanceId}
           type={selected.type}
           title={selected.type === 'CHECK_IN' ? 'Foto masuk' : 'Foto pulang'}
-          caption={`${selected.type === 'CHECK_IN' ? 'Masuk' : 'Pulang'} ${time(selected.type === 'CHECK_IN' ? selected.row.checkInAt : selected.row.checkOutAt)} · ${wibWorkDate(selected.row.workDate)}`}
+          caption={`${selected.type === 'CHECK_IN' ? 'Masuk' : 'Pulang'} ${wibTimeLabel(selected.type === 'CHECK_IN' ? selected.row.checkInAt : selected.row.checkOutAt)} · ${wibWorkDate(selected.row.workDate)}`}
           onClose={() => setSelected(undefined)}
         />
       )}

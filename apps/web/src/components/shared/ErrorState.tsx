@@ -2,6 +2,7 @@ import { CircleAlert } from 'lucide-react';
 import { ApiError } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
 import { Button } from '../ui/button';
+import { Card } from '../ui/card';
 
 export function ErrorState({
   error,
@@ -11,21 +12,25 @@ export function ErrorState({
   retry: () => void;
 }) {
   return (
-    <section
+    <Card
       role="alert"
-      className="flex w-full max-w-md flex-col items-center gap-4 rounded-xl border border-border bg-surface p-8 text-center"
+      className="mx-auto flex w-full max-w-md flex-col items-center gap-3 p-8 text-center"
     >
-      <CircleAlert size={32} aria-hidden="true" className="text-secondary" />
-      <h2 className="text-lg font-semibold">Gagal memuat data</h2>
-      <p className="text-secondary">{errorMessage(error)}</p>
-      <Button variant="secondary" onClick={retry}>
+      <CircleAlert
+        size={24}
+        aria-hidden="true"
+        className="text-warning-strong"
+      />
+      <h2 className="text-base font-semibold">Gagal memuat data</h2>
+      <p className="text-sm text-secondary">{errorMessage(error)}</p>
+      <Button variant="secondary" className="mt-2" onClick={retry}>
         Coba lagi
       </Button>
       {error instanceof ApiError && (
-        <p className="text-xs text-secondary">
+        <p className="text-xs text-muted tabular-nums">
           Kode referensi: {error.requestId}
         </p>
       )}
-    </section>
+    </Card>
   );
 }

@@ -33,7 +33,7 @@ export function LogoutButton() {
       disabled={pending}
       onClick={() => void logout()}
     >
-      <LogOut size={18} />
+      <LogOut size={18} aria-hidden="true" />
       {pending ? 'Sedang keluar…' : 'Keluar'}
     </Button>
   );
