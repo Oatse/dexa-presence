@@ -116,8 +116,8 @@ export class AttendanceService {
         error instanceof ConflictException ||
         (error instanceof Prisma.PrismaClientKnownRequestError &&
           error.code === 'P2002');
+      let committed;
       if (!knownConflict) {
-        let committed;
         try {
           committed = await this.prisma.attendanceEvidence.findUnique({
             where: { idempotencyKey },
@@ -137,7 +137,8 @@ export class AttendanceService {
       await this.photos.remove(storageKey).catch((cleanup: unknown) => {
         this.logger.error({ err: cleanup, storageKey }, 'Orphan photo left');
       });
-      if (knownConflict)
+      // Another request with this key committed first (e.g. this one lost a deadlock): replay or reject like any conflict.
+      if (knownConflict || committed)
         return this.conflict(
           idempotencyKey,
           employeeId,

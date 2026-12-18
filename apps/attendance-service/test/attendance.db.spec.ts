@@ -388,6 +388,19 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
     },
   );
 
+  it('replays the winner when a same-key request loses with a non-conflict error', async () => {
+    const key = randomUUID();
+    let winner: unknown;
+    jest.spyOn(prisma, '$transaction').mockImplementationOnce(async () => {
+      // The same submission commits elsewhere while this transaction dies (e.g. deadlock).
+      winner = await checkIn(todayMorning, key);
+      throw new Error('deadlock');
+    });
+    expect(await checkIn(todayMorning, key)).toEqual(winner);
+    expect(await files()).toHaveLength(1);
+    expect(await rows()).toHaveLength(1);
+  });
+
   it.each(['CHECK_IN', 'CHECK_OUT'] as const)(
     'keeps the file if %s commit reconciliation itself fails',
     async (type) => {

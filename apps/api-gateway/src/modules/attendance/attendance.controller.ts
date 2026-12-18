@@ -1,4 +1,5 @@
 import {
+  applyDecorators,
   BadRequestException,
   CallHandler,
   Controller,
@@ -60,6 +61,45 @@ class PhotoUpload extends FileInterceptor('photo', {
     }
   }
 }
+
+// Swagger and limits shared by both photo submissions.
+const PhotoSubmission = () =>
+  applyDecorators(
+    ApiConsumes('multipart/form-data'),
+    ApiBody({
+      schema: {
+        type: 'object',
+        required: ['photo'],
+        properties: {
+          photo: {
+            type: 'string',
+            format: 'binary',
+            description: 'One JPEG, at most 3 MB and 12 megapixels.',
+          },
+        },
+      },
+    }),
+    ApiHeader({
+      name: 'Origin',
+      required: true,
+      example: 'http://127.0.0.1:8080',
+    }),
+    ApiHeader({
+      name: 'X-CSRF-Token',
+      required: true,
+      example: 'fictional-csrf-token',
+    }),
+    ApiHeader({
+      name: 'Idempotency-Key',
+      required: true,
+      description: 'UUID v4, generated once per confirmed capture.',
+      example: '3b241101-e2bb-4255-8caf-4136c566a962',
+    }),
+    problem(400, 'VALIDATION_FAILED: missing photo or invalid Idempotency-Key'),
+    problem(413, 'FILE_TOO_LARGE (over 3 MB) or IMAGE_TOO_LARGE (over 12 MP)'),
+    problem(415, 'UNSUPPORTED_IMAGE: not a decodable JPEG'),
+    UseInterceptors(PhotoUpload),
+  );
 
 @ApiTags('Attendance')
 @ApiExtraModels(ProblemDto)
@@ -137,49 +177,16 @@ export class AttendanceController {
     description:
       'The server records the time. Retrying with the same Idempotency-Key and photo returns the original receipt without a new record.',
   })
-  @ApiConsumes('multipart/form-data')
-  @ApiBody({
-    schema: {
-      type: 'object',
-      required: ['photo'],
-      properties: {
-        photo: {
-          type: 'string',
-          format: 'binary',
-          description: 'One JPEG, at most 3 MB and 12 megapixels.',
-        },
-      },
-    },
-  })
-  @ApiHeader({
-    name: 'Origin',
-    required: true,
-    example: 'http://127.0.0.1:8080',
-  })
-  @ApiHeader({
-    name: 'X-CSRF-Token',
-    required: true,
-    example: 'fictional-csrf-token',
-  })
-  @ApiHeader({
-    name: 'Idempotency-Key',
-    required: true,
-    description: 'UUID v4, generated once per confirmed capture.',
-    example: '3b241101-e2bb-4255-8caf-4136c566a962',
-  })
+  @PhotoSubmission()
   @ApiCreatedResponse({
     type: CheckInReceiptDto,
     description: 'Recorded, or an identical retry of a recorded check-in.',
   })
-  @problem(400, 'VALIDATION_FAILED: missing photo or invalid Idempotency-Key')
   @problem(
     409,
     'ALREADY_CHECKED_IN, or IDEMPOTENCY_CONFLICT when the key was used with another photo',
   )
-  @problem(413, 'FILE_TOO_LARGE (over 3 MB) or IMAGE_TOO_LARGE (over 12 MP)')
-  @problem(415, 'UNSUPPORTED_IMAGE: not a decodable JPEG')
   @Post('check-in')
-  @UseInterceptors(PhotoUpload)
   checkIn(
     @Req() req: AuthRequest,
     @Headers('idempotency-key') key?: string,
@@ -193,49 +200,16 @@ export class AttendanceController {
     description:
       'The server records the time. Retrying with the same Idempotency-Key and photo returns the original receipt without a new record.',
   })
-  @ApiConsumes('multipart/form-data')
-  @ApiBody({
-    schema: {
-      type: 'object',
-      required: ['photo'],
-      properties: {
-        photo: {
-          type: 'string',
-          format: 'binary',
-          description: 'One JPEG, at most 3 MB and 12 megapixels.',
-        },
-      },
-    },
-  })
-  @ApiHeader({
-    name: 'Origin',
-    required: true,
-    example: 'http://127.0.0.1:8080',
-  })
-  @ApiHeader({
-    name: 'X-CSRF-Token',
-    required: true,
-    example: 'fictional-csrf-token',
-  })
-  @ApiHeader({
-    name: 'Idempotency-Key',
-    required: true,
-    description: 'UUID v4, generated once per confirmed capture.',
-    example: '3b241101-e2bb-4255-8caf-4136c566a962',
-  })
+  @PhotoSubmission()
   @ApiCreatedResponse({
     type: CheckOutReceiptDto,
     description: 'Recorded, or an identical retry of a recorded check-out.',
   })
-  @problem(400, 'VALIDATION_FAILED: missing photo or invalid Idempotency-Key')
   @problem(
     409,
     'NOT_CHECKED_IN, ALREADY_CHECKED_OUT, or IDEMPOTENCY_CONFLICT when the key was used with another photo',
   )
-  @problem(413, 'FILE_TOO_LARGE (over 3 MB) or IMAGE_TOO_LARGE (over 12 MP)')
-  @problem(415, 'UNSUPPORTED_IMAGE: not a decodable JPEG')
   @Post('check-out')
-  @UseInterceptors(PhotoUpload)
   checkOut(
     @Req() req: AuthRequest,
     @Headers('idempotency-key') key?: string,

@@ -18,6 +18,11 @@ function required(value: string | undefined) {
   if (!value) throw new BadRequestException({ code: 'VALIDATION_FAILED' });
   return value;
 }
+function jpeg(body: unknown) {
+  if (!Buffer.isBuffer(body) || !body.length)
+    throw new BadRequestException({ code: 'VALIDATION_FAILED' });
+  return body;
+}
 
 @Controller('internal/attendances')
 export class AttendanceController {
@@ -72,9 +77,7 @@ export class AttendanceController {
     @Headers('idempotency-key') key?: string,
     @Body() photo?: unknown,
   ) {
-    if (!Buffer.isBuffer(photo) || !photo.length)
-      throw new BadRequestException({ code: 'VALIDATION_FAILED' });
-    return this.attendance.checkIn(required(actor), required(key), photo);
+    return this.attendance.checkIn(required(actor), required(key), jpeg(photo));
   }
   @Post('check-out')
   checkOut(
@@ -82,8 +85,10 @@ export class AttendanceController {
     @Headers('idempotency-key') key?: string,
     @Body() photo?: unknown,
   ) {
-    if (!Buffer.isBuffer(photo) || !photo.length)
-      throw new BadRequestException({ code: 'VALIDATION_FAILED' });
-    return this.attendance.checkOut(required(actor), required(key), photo);
+    return this.attendance.checkOut(
+      required(actor),
+      required(key),
+      jpeg(photo),
+    );
   }
 }
