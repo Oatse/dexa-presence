@@ -20,6 +20,7 @@ export class EmployeesController {
       page < 1 ||
       !Number.isSafeInteger((page - 1) * limit) ||
       limit < 1 ||
+      // Must match the Attendance batch limit in apps/attendance-service/src/modules/attendance/attendance.controller.ts.
       limit > 100
     )
       throw new HttpException({ code: 'VALIDATION_FAILED' }, 400);

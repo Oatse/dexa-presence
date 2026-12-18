@@ -272,7 +272,7 @@ describe('gateway attendance routes', () => {
     });
   });
 
-  it('merges a submitted row, forwards pagination and skips Attendance for an empty page', async () => {
+  it('merges a submitted row, forwards pagination and handles an empty page', async () => {
     actor.role = 'HR_ADMIN';
     const row = {
       employeeId: actor.employeeId,
@@ -293,7 +293,7 @@ describe('gateway attendance routes', () => {
     expect((await get('/monitoring/today').expect(200)).body).toMatchObject({
       data: [],
     });
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
   });
 
   it('fails the whole page if either upstream fails', async () => {

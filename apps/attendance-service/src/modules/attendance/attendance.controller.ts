@@ -10,12 +10,8 @@ import {
   HttpCode,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { isUUID } from '../../common/uuid';
 import { AttendanceService } from './attendance.service';
-
-const isUUID = (value: string) =>
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-    value,
-  );
 
 // Behind InternalTokenGuard: the Gateway is the only caller and sets the actor from the session.
 function required(value: string | undefined) {
@@ -40,6 +36,7 @@ export class AttendanceController {
       typeof body !== 'object' ||
       !('employeeIds' in body) ||
       !Array.isArray(body.employeeIds) ||
+      // Must match the Workforce roster page limit in apps/workforce-service/src/modules/employees/employees.controller.ts.
       body.employeeIds.length > 100 ||
       !body.employeeIds.every(
         (id: unknown) => typeof id === 'string' && isUUID(id),

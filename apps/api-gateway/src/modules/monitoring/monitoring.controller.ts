@@ -117,26 +117,17 @@ export class MonitoringController {
       limit,
       req.id,
     );
-    const batch = employees.data.length
-      ? await this.client.attendance<AttendanceTodayBatch>(
-          {
-            method: 'POST',
-            path: '/today/batch',
-            data: {
-              employeeIds: employees.data.map(
-                (employee) => employee.employeeId,
-              ),
-            },
-          },
-          req.actor.employeeId,
-          req.id,
-        )
-      : {
-          workDate: new Intl.DateTimeFormat('en-CA', {
-            timeZone: 'Asia/Jakarta',
-          }).format(new Date()),
-          rows: [],
-        };
+    const batch = await this.client.attendance<AttendanceTodayBatch>(
+      {
+        method: 'POST',
+        path: '/today/batch',
+        data: {
+          employeeIds: employees.data.map((employee) => employee.employeeId),
+        },
+      },
+      req.actor.employeeId,
+      req.id,
+    );
     const rows = new Map(batch.rows.map((row) => [row.employeeId, row]));
     return {
       ...employees,

@@ -30,8 +30,8 @@ export class SessionGuard implements CanActivate {
   async canActivate(context: ExecutionContext) {
     const req = context.switchToHttp().getRequest<AuthRequest>();
     const res = context.switchToHttp().getResponse<Response>();
-    const metadata = (name: string) =>
-      this.reflector.getAllAndOverride<boolean>(name, [
+    const metadata = <T = boolean>(name: string) =>
+      this.reflector.getAllAndOverride<T>(name, [
         context.getHandler(),
         context.getClass(),
       ]);
@@ -56,10 +56,7 @@ export class SessionGuard implements CanActivate {
     }
     if (req.actor.mustChangePassword && !metadata('auth:allowPasswordChange'))
       throw new HttpException({ code: 'PASSWORD_CHANGE_REQUIRED' }, 403);
-    const role = this.reflector.getAllAndOverride<string>('auth:role', [
-      context.getHandler(),
-      context.getClass(),
-    ]);
+    const role = metadata<string>('auth:role');
     if (role && req.actor.role !== role)
       throw new HttpException({ code: 'FORBIDDEN' }, 403);
     // Logout only ends the caller's own session; Origin plus SameSite=Lax already block cross-site use, and a stale tab's token must not trap the user.
