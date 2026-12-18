@@ -15,7 +15,7 @@ import {
   hrPassword,
   prepareSeed,
   restoreSeed,
-  sql,
+  removeUxEmployee,
   cookie,
 } from './support.js';
 
@@ -35,7 +35,6 @@ test('HR provisions, resets, deactivates and reactivates an employee without res
   const email = `synthetic-${randomUUID()}@example.com`;
   const employeeContext = await playwright.request.newContext({ baseURL });
   const staleContext = await playwright.request.newContext({ baseURL });
-  let id: string | undefined;
   try {
     const response = await request.post('/api/v1/employees', {
       headers,
@@ -49,7 +48,7 @@ test('HR provisions, resets, deactivates and reactivates an employee without res
     });
     expect(response.status()).toBe(201);
     const created = (await response.json()) as EmployeeCreated;
-    id = created.employee.id;
+    const id = created.employee.id;
     const first = await actor(
       await login(employeeContext, email, created.temporaryPassword),
     );
@@ -185,9 +184,6 @@ test('HR provisions, resets, deactivates and reactivates an employee without res
   } finally {
     await employeeContext.dispose();
     await staleContext.dispose();
-    if (id)
-      sql(
-        `DELETE FROM accounts WHERE employee_id = '${id}'; DELETE FROM employees WHERE id = '${id}'`,
-      );
+    removeUxEmployee(email);
   }
 });

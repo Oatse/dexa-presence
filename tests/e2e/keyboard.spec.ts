@@ -1,10 +1,15 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import {
   test,
   expect,
   prepareSeed,
   restoreSeed,
   removeUxEmployee,
+  resetAttendance,
+  login,
+  actor,
+  baseURL,
   hrPassword,
 } from './support.js';
 import { signIn, tabTo } from './ux-support.js';
@@ -14,7 +19,27 @@ test.afterEach(restoreSeed);
 
 test('main flows remain keyboard accessible and nested dialogs preserve focus', async ({
   page,
+  request,
 }) => {
+  resetAttendance();
+  const employee = await actor(await login(request, 'EMP-000002'));
+  const checkIn = await request.post('/api/v1/attendances/check-in', {
+    headers: {
+      Origin: baseURL,
+      'X-CSRF-Token': employee.csrfToken,
+      'Idempotency-Key': randomUUID(),
+    },
+    multipart: {
+      photo: {
+        name: 'synthetic.jpg',
+        mimeType: 'image/jpeg',
+        buffer: readFileSync(
+          new URL('./fixtures/synthetic.jpg', import.meta.url),
+        ),
+      },
+    },
+  });
+  expect(checkIn.status()).toBe(201);
   const email = `ux-${randomUUID()}@example.com`;
   try {
     await page.goto('/karyawan');
@@ -122,6 +147,15 @@ test('main flows remain keyboard accessible and nested dialogs preserve focus', 
     await expect(today).toHaveAttribute('aria-current', 'page');
     await tabTo(page, history);
     await page.keyboard.press('Enter');
+    const historySearch = page.getByLabel('Cari', { exact: true });
+    await tabTo(page, historySearch);
+    await page.keyboard.type('EMP-000002');
+    await tabTo(
+      page,
+      page.getByRole('button', { name: 'Terapkan', exact: true }),
+    );
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/q=EMP-000002/);
     const detailButton = page
       .getByRole('button', { name: 'Detail', exact: true })
       .first();

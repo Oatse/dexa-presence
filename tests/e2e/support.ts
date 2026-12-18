@@ -175,9 +175,9 @@ export async function problem(
   return body;
 }
 
-/** Remove only the synthetic employee and evidence created by a UX test. */
+/** Remove only the synthetic employee and evidence created by a test. */
 export function removeUxEmployee(email: string) {
-  if (!/^ux-[a-f0-9-]+@example\.com$/.test(email))
+  if (!/^(?:ux|synthetic)-[a-f0-9-]+@example\.com$/.test(email))
     throw new Error('Expected a synthetic UX email');
   const id = sql(`SELECT id FROM employees WHERE work_email = '${email}'`);
   if (!id) return;

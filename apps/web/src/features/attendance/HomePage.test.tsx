@@ -1,5 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { AttendanceStatus, AttendanceToday } from '@dexa/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { queryClient } from '../../lib/api';
@@ -14,6 +15,41 @@ const today = (status: AttendanceStatus): AttendanceToday => ({
 });
 
 describe('HomePage', () => {
+  it.each(['button', 'Escape'])(
+    'returns focus to Absen Masuk after closing the camera with %s',
+    async (method) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() =>
+          Promise.resolve(new Response(JSON.stringify(today('BELUM_ABSEN')))),
+        ),
+      );
+      HTMLDialogElement.prototype.showModal = function () {
+        this.open = true;
+        this.querySelector('button')?.focus();
+      };
+      HTMLDialogElement.prototype.close = function () {
+        this.open = false;
+      };
+      render(
+        <QueryClientProvider client={queryClient}>
+          <HomePage />
+        </QueryClientProvider>,
+      );
+      const opener = await screen.findByRole('button', { name: 'Absen Masuk' });
+      await userEvent.click(opener);
+      const dialog = screen.getByRole('dialog', { name: 'Absen Masuk' });
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      if (method === 'button')
+        await userEvent.click(
+          within(dialog).getByRole('button', { name: 'Tutup kamera' }),
+        );
+      else fireEvent(dialog, new Event('cancel', { cancelable: true }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(opener);
+    },
+  );
+
   it.each([
     ['BELUM_ABSEN', 'Belum Absen'],
     ['SEDANG_BEKERJA', 'Sedang Bekerja'],

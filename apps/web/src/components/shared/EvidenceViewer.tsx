@@ -4,6 +4,7 @@ import { ApiError, apiBlob } from '../../lib/api';
 import { Button } from '../../components/ui/button';
 import { Skeleton } from '../../components/ui/skeleton';
 import { errorMessage } from '../../lib/errors';
+import { useModal } from '../../lib/useModal';
 
 export function EvidenceViewer({
   attendanceId,
@@ -22,15 +23,7 @@ export function EvidenceViewer({
   const [url, setUrl] = useState<string>();
   const [error, setError] = useState<unknown>();
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const viewer = dialog.current!;
-    const opener = document.activeElement;
-    viewer.showModal();
-    return () => {
-      viewer.close();
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
-    };
-  }, []);
+  useModal(dialog);
   useEffect(() => {
     setUrl(undefined);
     setError(undefined);

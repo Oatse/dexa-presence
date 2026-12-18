@@ -497,3 +497,25 @@ it('closes secondary actions on Escape and outside pointer clicks', async () => 
   await userEvent.click(screen.getByLabelText('Cari'));
   expect(details.open).toBe(false);
 });
+
+it.each(['above', 'below'])(
+  'closes secondary actions when their row scrolls %s the viewport',
+  async (direction) => {
+    mockApi();
+    show();
+    const summary = within(await row()).getByText('Lainnya');
+    const details = summary.closest('details')!;
+    const rect = vi.spyOn(details, 'getBoundingClientRect');
+    rect.mockReturnValue(new DOMRect(200, 100, 80, 40));
+    await userEvent.click(summary);
+    fireEvent.scroll(window);
+    expect(details.open).toBe(true);
+    expect(details.querySelector('div')!.style.top).toBe('144px');
+
+    rect.mockReturnValue(
+      new DOMRect(200, direction === 'above' ? -41 : innerHeight + 1, 80, 40),
+    );
+    fireEvent.scroll(window);
+    expect(details.open).toBe(false);
+  },
+);

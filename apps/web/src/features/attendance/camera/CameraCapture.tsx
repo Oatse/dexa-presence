@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import type { AttendanceReceipt } from '@dexa/contracts';
 import { api, ApiError } from '../../../lib/api';
 import { errorMessage } from '../../../lib/errors';
+import { useModal } from '../../../lib/useModal';
 import { Button } from '../../../components/ui/button';
 import { FormError } from '../../../components/shared/FormError';
 import { wibTime } from '../wib';
@@ -70,8 +71,8 @@ export function CameraCapture({
     },
   });
 
+  useModal(dialog);
   useEffect(() => {
-    dialog.current?.showModal();
     void start();
   }, [start]);
   useEffect(

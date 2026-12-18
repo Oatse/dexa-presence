@@ -12,10 +12,18 @@ test.afterEach(restoreSeed);
 
 const surfaces = [
   ['/beranda', '**/api/v1/attendances/me/today', 'Absensi hari ini'],
-  ['/riwayat', '**/api/v1/attendances/me?*', 'Terapkan'],
-  ['/karyawan', '**/api/v1/employees?*', 'Tambah karyawan'],
+  [
+    '/riwayat',
+    '**/api/v1/attendances/me?*',
+    'Belum ada absensi pada rentang ini.',
+  ],
+  ['/karyawan', '**/api/v1/employees?*', 'Tidak ada karyawan yang cocok.'],
   ['/monitoring', '**/api/v1/monitoring/today?*', 'Total karyawan'],
-  ['/monitoring?tab=riwayat', '**/api/v1/attendances?*', 'Terapkan'],
+  [
+    '/monitoring?tab=riwayat',
+    '**/api/v1/attendances?*',
+    'Tidak ada absensi pada rentang ini.',
+  ],
 ] as const;
 
 for (const [path, endpoint, ready] of surfaces) {
@@ -46,7 +54,10 @@ for (const [path, endpoint, ready] of surfaces) {
         .click();
       await expect(error).toHaveCount(0);
       await expect(
-        page.getByText(ready, { exact: true }).first(),
+        page
+          .getByRole('table')
+          .or(page.getByText(ready, { exact: true }))
+          .first(),
       ).toBeVisible();
     }
   });

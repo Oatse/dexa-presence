@@ -105,7 +105,12 @@ export function EmployeesPage() {
         .querySelectorAll<HTMLDetailsElement>(
           'details[data-employee-actions][open]',
         )
-        .forEach(positionMenu);
+        .forEach((details) => {
+          const rect = details.getBoundingClientRect();
+          if (rect.bottom < 0 || rect.top > window.innerHeight)
+            details.open = false;
+          else positionMenu(details);
+        });
     }
     window.addEventListener('scroll', moveMenus, true);
     return () => {
