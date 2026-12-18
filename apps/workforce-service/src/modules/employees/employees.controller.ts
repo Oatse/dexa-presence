@@ -83,6 +83,11 @@ export class EmployeesController {
   async deactivate(@Param('id') id: string) {
     await this.employees.status(id, false);
   }
+  @Post(':id/reset-password')
+  @HttpCode(200)
+  resetPassword(@Param('id') id: string) {
+    return this.employees.resetPassword(id);
+  }
   @Post(':id/activate')
   @HttpCode(200)
   activate(@Param('id') id: string) {

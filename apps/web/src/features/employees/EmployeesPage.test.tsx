@@ -332,6 +332,7 @@ it('requires confirmation for deactivation and keeps the dialog available to ret
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
   mockApi([employee], mutation);
   show();
+  await userEvent.click(within(await row()).getByText('Lainnya'));
   await userEvent.click(
     within(await row()).getByRole('button', { name: 'Nonaktifkan' }),
   );
@@ -340,6 +341,7 @@ it('requires confirmation for deactivation and keeps the dialog available to ret
     within(screen.getByRole('dialog')).getByRole('button', { name: 'Batal' }),
   );
   expect(mutation).not.toHaveBeenCalled();
+  await userEvent.click(within(await row()).getByText('Lainnya'));
   await userEvent.click(
     within(await row()).getByRole('button', { name: 'Nonaktifkan' }),
   );
@@ -371,6 +373,11 @@ it('reactivates inactive employees directly and refreshes the directory', async 
   );
   const success = vi.spyOn(toast, 'success');
   show('/karyawan?status=INACTIVE');
+  expect(within(await row()).queryByText('Reset kata sandi')).toBeNull();
+  expect(
+    within(screen.getByRole('article')).queryByText('Reset kata sandi'),
+  ).toBeNull();
+  await userEvent.click(within(await row()).getByText('Lainnya'));
   await userEvent.click(
     within(await row()).getByRole('button', { name: 'Aktifkan' }),
   );
@@ -419,4 +426,72 @@ it('shows loading, retry and empty states with ACTIVE as the default', async () 
     '/api/v1/employees?status=ACTIVE&page=1&limit=20',
     expect.anything(),
   );
+});
+
+it('confirms reset, posts once, keeps credentials on Escape and drops them on Selesai', async () => {
+  const mutation = vi.fn().mockResolvedValue(json(credentials));
+  const fetchMock = mockApi([employee], mutation);
+  const success = vi.spyOn(toast, 'success');
+  show();
+  await userEvent.click(within(await row()).getByText('Lainnya'));
+  await userEvent.click(
+    within(await row()).getByRole('button', { name: 'Reset kata sandi' }),
+  );
+  let confirm = screen.getByRole('dialog', {
+    name: `Reset kata sandi ${employee.fullName}?`,
+  });
+  expect(mutation).not.toHaveBeenCalled();
+  await userEvent.click(within(confirm).getByRole('button', { name: 'Batal' }));
+  expect(mutation).not.toHaveBeenCalled();
+  await userEvent.click(
+    within(screen.getByRole('article')).getByText('Lainnya'),
+  );
+  await userEvent.click(
+    within(screen.getByRole('article')).getByRole('button', {
+      name: 'Reset kata sandi',
+    }),
+  );
+  confirm = screen.getByRole('dialog');
+  await userEvent.click(
+    within(confirm).getByRole('button', { name: 'Reset kata sandi' }),
+  );
+  const issued = await screen.findByRole('dialog', {
+    name: 'Kredensial karyawan',
+  });
+  expect(mutation).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledWith(
+    `/api/v1/employees/${employee.id}/reset-password`,
+    expect.objectContaining({ method: 'POST' }),
+  );
+  expect(success).toHaveBeenCalledWith('Kata sandi berhasil direset.');
+  fireEvent(issued, new Event('cancel', { cancelable: true }));
+  expect(within(issued).getByText(credentials.temporaryPassword)).toBeTruthy();
+  expect(
+    JSON.stringify(
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .map((q) => q.state.data),
+    ),
+  ).not.toContain(credentials.temporaryPassword);
+  await userEvent.click(
+    within(issued).getByRole('button', { name: 'Selesai' }),
+  );
+  await act(() => queryClient.invalidateQueries({ queryKey: ['employees'] }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByText(credentials.temporaryPassword)).toBeNull();
+});
+
+it('closes secondary actions on Escape and outside pointer clicks', async () => {
+  mockApi();
+  show();
+  const summary = within(await row()).getByText('Lainnya');
+  const details = summary.closest('details')!;
+  await userEvent.click(summary);
+  expect(details.open).toBe(true);
+  await userEvent.keyboard('{Escape}');
+  expect(details.open).toBe(false);
+  await userEvent.click(summary);
+  await userEvent.click(screen.getByLabelText('Cari'));
+  expect(details.open).toBe(false);
 });

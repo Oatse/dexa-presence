@@ -61,6 +61,7 @@ describe('Swagger configuration', () => {
         '/api/v1/employees',
         '/api/v1/employees/{id}',
         '/api/v1/employees/{id}/activate',
+        '/api/v1/employees/{id}/reset-password',
         '/api/v1/auth/login',
         '/api/v1/auth/me',
         '/api/v1/auth/password',
@@ -77,6 +78,7 @@ describe('Swagger configuration', () => {
       ['/api/v1/employees', ['get', 'post']],
       ['/api/v1/employees/{id}', ['get', 'patch', 'delete']],
       ['/api/v1/employees/{id}/activate', ['post']],
+      ['/api/v1/employees/{id}/reset-password', ['post']],
     ] as const) {
       for (const method of methods)
         expect(document.paths[path]).toHaveProperty(method);

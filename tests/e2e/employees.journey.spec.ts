@@ -18,7 +18,7 @@ async function signIn(page: Page, identifier: string, password: string) {
   await page.getByRole('button', { name: 'Masuk', exact: true }).click();
 }
 
-test('HR provisions an employee, employee changes the temporary password, and deactivation revokes the session', async ({
+test('HR provisions an employee, employee changes the temporary password, HR resets it once and deactivation revokes the session', async ({
   browser,
 }) => {
   const hr = await browser.newContext({
@@ -88,6 +88,47 @@ test('HR provisions an employee, employee changes the temporary password, and de
     await hrPage.getByLabel('Cari', { exact: true }).fill(email);
     await hrPage.getByRole('button', { name: 'Cari', exact: true }).click();
     const row = hrPage.getByRole('row').filter({ hasText: email });
+    // boundingBox() does not wait, so wait for the searched row first.
+    await expect(row.getByText('Lainnya', { exact: true })).toBeVisible();
+    const editBox = await row
+      .getByRole('button', { name: 'Ubah', exact: true })
+      .boundingBox();
+    const moreBox = await row
+      .getByText('Lainnya', { exact: true })
+      .boundingBox();
+    expect(editBox).not.toBeNull();
+    expect(moreBox).not.toBeNull();
+    expect(Math.abs(editBox!.y - moreBox!.y)).toBeLessThan(2);
+    await row.getByText('Lainnya', { exact: true }).click();
+    await row
+      .getByRole('button', { name: 'Reset kata sandi', exact: true })
+      .click();
+    const resetConfirm = hrPage.getByRole('dialog', {
+      name: `Reset kata sandi ${name}?`,
+    });
+    await resetConfirm
+      .getByRole('button', { name: 'Reset kata sandi', exact: true })
+      .click();
+    await expect(credentials).toBeVisible();
+    const resetPassword = await credentials
+      .getByLabel('Kata sandi sementara', { exact: true })
+      .innerText();
+    await hrPage.keyboard.press('Escape');
+    await expect(credentials).toBeVisible();
+    await credentials.getByRole('button', { name: 'Selesai' }).click();
+    await expect(hrPage.getByText(resetPassword, { exact: true })).toHaveCount(
+      0,
+    );
+    await employeePage.goto('/profil');
+    await expect(employeePage).toHaveURL(/\/masuk(?:\?|$)/);
+    await signIn(employeePage, email, resetPassword);
+    await expect(
+      employeePage.getByRole('heading', {
+        name: 'Ganti kata sandi',
+        exact: true,
+      }),
+    ).toBeVisible();
+    await row.getByText('Lainnya', { exact: true }).click();
     await row.getByRole('button', { name: 'Nonaktifkan', exact: true }).click();
     const confirm = hrPage.getByRole('dialog', {
       name: `Nonaktifkan ${name}?`,

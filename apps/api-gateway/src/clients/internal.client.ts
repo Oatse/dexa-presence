@@ -132,7 +132,7 @@ export class InternalClient {
           400: ['VALIDATION_FAILED'],
           403: ['FORBIDDEN'],
           404: ['NOT_FOUND'],
-          409: ['EMAIL_TAKEN'],
+          409: ['EMAIL_TAKEN', 'EMPLOYEE_INACTIVE'],
         };
         if (status && allowed[status]?.includes(code))
           return new HttpException({ code }, status);

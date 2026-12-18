@@ -52,8 +52,8 @@ export function CredentialsDialog({
         </div>
       </dl>
       <p className="mt-4 text-sm text-secondary">
-        Kata sandi hanya ditampilkan sekali dan wajib diganti saat pertama
-        masuk.
+        Kata sandi hanya ditampilkan sekali dan wajib diganti saat masuk
+        berikutnya.
       </p>
       <div aria-live="polite">
         {copyError && (

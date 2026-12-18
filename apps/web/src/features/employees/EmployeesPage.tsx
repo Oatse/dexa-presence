@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import type {
@@ -49,6 +49,7 @@ export function EmployeesPage() {
     rawStatus === 'INACTIVE' || rawStatus === 'ALL' ? rawStatus : 'ACTIVE';
   const [form, setForm] = useState<Employee | 'create'>();
   const [created, setCreated] = useState<EmployeeCreated>();
+  const [resetting, setResetting] = useState<Employee>();
   const [deactivating, setDeactivating] = useState<Employee>();
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string>();
@@ -71,6 +72,51 @@ export function EmployeesPage() {
     },
     refetchOnWindowFocus: 'always',
   });
+  useEffect(() => {
+    // The menu is position: fixed to escape the table's overflow, so it closes on scroll too.
+    function closeMenus(event: PointerEvent | KeyboardEvent | Event) {
+      if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
+      document
+        .querySelectorAll<HTMLDetailsElement>(
+          'details[data-employee-actions][open]',
+        )
+        .forEach((menu) => {
+          if (
+            !(event instanceof PointerEvent) ||
+            !menu.contains(event.target as Node)
+          ) {
+            menu.open = false;
+            if (event instanceof KeyboardEvent)
+              menu.querySelector('summary')?.focus();
+          }
+        });
+    }
+    document.addEventListener('pointerdown', closeMenus);
+    document.addEventListener('keydown', closeMenus);
+    window.addEventListener('scroll', closeMenus, true);
+    return () => {
+      window.removeEventListener('scroll', closeMenus, true);
+      document.removeEventListener('pointerdown', closeMenus);
+      document.removeEventListener('keydown', closeMenus);
+    };
+  }, []);
+  async function resetPassword(employee: Employee) {
+    setPending(true);
+    setActionError(undefined);
+    try {
+      const credentials = await api<EmployeeCreated>(
+        `/employees/${employee.id}/reset-password`,
+        { method: 'POST' },
+      );
+      setResetting(undefined);
+      setCreated(credentials);
+      toast.success('Kata sandi berhasil direset.');
+    } catch (error) {
+      setActionError(errorMessage(error));
+    } finally {
+      setPending(false);
+    }
+  }
   function filter(name: string, value: string) {
     setParams((previous) => {
       const next = new URLSearchParams(previous);
@@ -112,9 +158,7 @@ export function EmployeesPage() {
     return employee.role === 'HR_ADMIN' ? (
       <span className="text-xs text-secondary">Admin</span>
     ) : (
-      <div
-        className={`flex gap-2 ${size === 'sm' ? 'whitespace-nowrap' : 'flex-wrap'}`}
-      >
+      <div className="flex gap-2 whitespace-nowrap">
         <Button
           variant="secondary"
           size={size}
@@ -123,18 +167,52 @@ export function EmployeesPage() {
         >
           Ubah
         </Button>
-        <Button
-          variant="secondary"
-          size={size}
-          disabled={pending}
-          onClick={() => {
-            setActionError(undefined);
-            if (employee.status === 'ACTIVE') setDeactivating(employee);
-            else void changeStatus(employee, false);
+        <details
+          data-employee-actions
+          className="relative"
+          onToggle={(event) => {
+            if (!event.currentTarget.open) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            const menu = event.currentTarget.querySelector('div')!;
+            menu.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - 128)}px`;
+            menu.style.left = `${Math.max(8, rect.right - 192)}px`;
+          }}
+          onClick={(event) => {
+            if ((event.target as HTMLElement).closest('button'))
+              event.currentTarget.open = false;
           }}
         >
-          {employee.status === 'ACTIVE' ? 'Nonaktifkan' : 'Aktifkan'}
-        </Button>
+          <summary className="flex min-h-10 cursor-pointer items-center rounded-lg border border-border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2">
+            Lainnya
+          </summary>
+          <div className="fixed z-10 flex w-48 flex-col gap-1 rounded-lg border border-border bg-surface p-2 shadow-sm">
+            {employee.status === 'ACTIVE' && (
+              <Button
+                variant="secondary"
+                size={size}
+                disabled={pending}
+                onClick={() => {
+                  setActionError(undefined);
+                  setResetting(employee);
+                }}
+              >
+                Reset kata sandi
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              size={size}
+              disabled={pending}
+              onClick={() => {
+                setActionError(undefined);
+                if (employee.status === 'ACTIVE') setDeactivating(employee);
+                else void changeStatus(employee, false);
+              }}
+            >
+              {employee.status === 'ACTIVE' ? 'Nonaktifkan' : 'Aktifkan'}
+            </Button>
+          </div>
+        </details>
       </div>
     );
   }
@@ -224,7 +302,7 @@ export function EmployeesPage() {
           retry={() => void departments.refetch()}
         />
       )}
-      {!deactivating && <FormError message={actionError} />}
+      {!deactivating && !resetting && <FormError message={actionError} />}
       {employees.isPending ? (
         <Card>
           <Skeleton />
@@ -329,6 +407,42 @@ export function EmployeesPage() {
           created={created}
           onClose={() => setCreated(undefined)}
         />
+      )}
+      {resetting && (
+        <EmployeeDialog
+          title={`Reset kata sandi ${resetting.fullName}?`}
+          pending={pending}
+          onClose={() => {
+            setResetting(undefined);
+            setActionError(undefined);
+          }}
+        >
+          <p className="text-sm text-secondary">
+            Sesi karyawan berakhir segera dan kata sandi sementara baru wajib
+            diganti saat masuk berikutnya.
+          </p>
+          <div className="mt-4">
+            <FormError message={actionError} />
+          </div>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              disabled={pending}
+              onClick={() => {
+                setResetting(undefined);
+                setActionError(undefined);
+              }}
+            >
+              Batal
+            </Button>
+            <Button
+              disabled={pending}
+              onClick={() => void resetPassword(resetting)}
+            >
+              Reset kata sandi
+            </Button>
+          </div>
+        </EmployeeDialog>
       )}
       {deactivating && (
         <EmployeeDialog

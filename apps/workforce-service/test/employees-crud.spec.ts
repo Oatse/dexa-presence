@@ -1,5 +1,6 @@
 import type { EmployeeCreated, Employee, Paginated } from '@dexa/contracts';
 import 'reflect-metadata';
+import { verify } from '@node-rs/argon2';
 import type { Server } from 'node:http';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -200,6 +201,60 @@ describe('employee CRUD', () => {
     expect(get.body).not.toHaveProperty('temporaryPassword');
     expect(get.body).not.toHaveProperty('account');
   });
+  it('resets with an Argon2id hash, forced change and revocation in the same transaction', async () => {
+    const outerUpdate = prisma.account.update;
+    const txUpdate = jest
+      .fn<Promise<unknown>, [unknown]>()
+      .mockResolvedValue({});
+    const transaction = jest
+      .spyOn(prisma, '$transaction')
+      .mockImplementationOnce((run) => {
+        if (typeof run !== 'function')
+          throw new Error('Expected transaction callback');
+        return run({
+          ...prisma,
+          account: { ...prisma.account, update: txUpdate },
+        });
+      });
+    const response = await request(app.getHttpServer())
+      .post(`/internal/employees/${id}/reset-password`)
+      .expect(200);
+    const issued = response.body as EmployeeCreated;
+    expect(issued.employee.id).toBe(id);
+    expect(issued.temporaryPassword).toMatch(/^[^0O1lI]{12}$/);
+    const call = txUpdate.mock.calls[0]![0] as {
+      data: { passwordHash: string };
+    };
+    expect(txUpdate).toHaveBeenCalledWith({
+      where: { employeeId: id },
+      data: {
+        passwordHash: expect.stringMatching(/^\$argon2id\$/) as string,
+        mustChangePassword: true,
+        passwordChangedAt: null,
+        sessionVersion: { increment: 1 },
+      },
+    });
+    expect(call.data.passwordHash).not.toBe(issued.temporaryPassword);
+    expect(await verify(call.data.passwordHash, issued.temporaryPassword)).toBe(
+      true,
+    );
+    expect(outerUpdate).not.toHaveBeenCalled();
+    transaction.mockRestore();
+  });
+  it('rejects reset of inactive, missing and invalid targets without writes', async () => {
+    current.status = 'INACTIVE';
+    await request(app.getHttpServer())
+      .post(`/internal/employees/${id}/reset-password`)
+      .expect(409, { code: 'EMPLOYEE_INACTIVE' });
+    prisma.employee.findUnique.mockResolvedValueOnce(null);
+    await request(app.getHttpServer())
+      .post(`/internal/employees/${id}/reset-password`)
+      .expect(404, { code: 'NOT_FOUND' });
+    await request(app.getHttpServer())
+      .post('/internal/employees/not-a-uuid/reset-password')
+      .expect(400, { code: 'VALIDATION_FAILED' });
+    expect(prisma.account.update).not.toHaveBeenCalled();
+  });
   it('protects administrators from all mutations', async () => {
     current.account.role = 'HR_ADMIN';
     await request(app.getHttpServer())
@@ -212,6 +267,10 @@ describe('employee CRUD', () => {
     await request(app.getHttpServer())
       .post(`/internal/employees/${id}/activate`)
       .expect(403);
+    await request(app.getHttpServer())
+      .post(`/internal/employees/${id}/reset-password`)
+      .expect(403, { code: 'FORBIDDEN' });
+    expect(prisma.account.update).not.toHaveBeenCalled();
     expect(prisma.employee.updateMany).not.toHaveBeenCalled();
     expect(prisma.employee.update).not.toHaveBeenCalled();
   });

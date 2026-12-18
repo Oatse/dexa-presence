@@ -51,6 +51,7 @@ export class ProblemFilter implements ExceptionFilter {
       'VALIDATION_FAILED',
       'WEAK_PASSWORD',
       'EMAIL_TAKEN',
+      'EMPLOYEE_INACTIVE',
       'FILE_TOO_LARGE',
       ...Object.values(attendanceProblems).flat(),
     ];

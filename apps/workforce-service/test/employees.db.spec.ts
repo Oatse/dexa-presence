@@ -87,6 +87,26 @@ suite('employee provisioning on MySQL (WORKFORCE_TEST_DATABASE_URL)', () => {
     expect(await prisma.employee.count()).toBe(0);
     expect(await prisma.account.count()).toBe(0);
   });
+  it('reset replaces the password hash and atomically increments the session version', async () => {
+    const created = await service.create(body());
+    const where = { employeeId: created.employee.id };
+    await prisma.account.update({
+      where,
+      data: { mustChangePassword: false, passwordChangedAt: new Date() },
+    });
+    const before = await prisma.account.findUniqueOrThrow({ where });
+    const reset = await service.resetPassword(created.employee.id);
+    const after = await prisma.account.findUniqueOrThrow({ where });
+    expect(after.sessionVersion).toBe(before.sessionVersion + 1);
+    expect(after.mustChangePassword).toBe(true);
+    expect(after.passwordChangedAt).toBeNull();
+    expect(await verify(after.passwordHash, reset.temporaryPassword)).toBe(
+      true,
+    );
+    expect(await verify(after.passwordHash, created.temporaryPassword)).toBe(
+      false,
+    );
+  });
   it('stores only an Argon2id hash and revokes sessions once per status transition', async () => {
     const { employee, temporaryPassword } = await service.create(body());
     const account = () =>

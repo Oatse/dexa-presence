@@ -175,6 +175,24 @@ export class EmployeesController {
     );
   }
 
+  @Post('employees/:id/reset-password')
+  @HttpCode(200)
+  @ApiHeader({ name: 'X-CSRF-Token', required: true })
+  @ApiOkResponse({
+    description:
+      'Employee and one-time temporaryPassword; existing sessions are revoked and password change is required at next login.',
+  })
+  @problem(409, 'EMPLOYEE_INACTIVE')
+  resetPassword(
+    @Req() req: AuthRequest,
+    @Param('id') id: string,
+  ): Promise<EmployeeCreated> {
+    return this.client.workforce(
+      { method: 'POST', path: `${employeePath(id)}/reset-password` },
+      req.id,
+    );
+  }
+
   @Post('employees/:id/activate')
   @HttpCode(200)
   @ApiHeader({ name: 'X-CSRF-Token', required: true })

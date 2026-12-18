@@ -13,6 +13,7 @@ export function errorMessage(error: unknown): string {
     VALIDATION_FAILED: 'Periksa kembali data yang Anda masukkan.',
     EMAIL_TAKEN:
       'Email kerja sudah digunakan, termasuk oleh karyawan nonaktif.',
+    EMPLOYEE_INACTIVE: 'Aktifkan karyawan sebelum mereset kata sandi.',
     WEAK_PASSWORD:
       'Kata sandi baru minimal 8 karakter dan harus berbeda dari kata sandi lama.',
     FILE_TOO_LARGE: 'Ukuran foto melebihi 3 MB. Ambil ulang foto.',

@@ -17,6 +17,13 @@ const fail = (code = 'VALIDATION_FAILED', status = 400): never => {
   throw new HttpException({ code }, status);
 };
 export const nik = (number: number) => `EMP-${String(number).padStart(6, '0')}`;
+function generateTemporaryPassword() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  return Array.from(
+    { length: 12 },
+    () => alphabet[randomInt(alphabet.length)],
+  ).join('');
+}
 function employee(row: Row): Employee {
   if (!row.account) throw new Error('Employee account missing');
   return {
@@ -186,12 +193,7 @@ export class EmployeesService {
   }
   async create(value: unknown): Promise<EmployeeCreated> {
     const data = this.data(value, false);
-    const alphabet =
-      'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-    const temporaryPassword = Array.from(
-      { length: 12 },
-      () => alphabet[randomInt(alphabet.length)],
-    ).join('');
+    const temporaryPassword = generateTemporaryPassword();
     const passwordHash = await hash(temporaryPassword, {
       algorithm: Algorithm.Argon2id,
     });
@@ -210,6 +212,26 @@ export class EmployeesService {
       return this.target(created.id, tx);
     });
     return { employee: employee(row), temporaryPassword };
+  }
+  async resetPassword(id: string): Promise<EmployeeCreated> {
+    return this.write(async (tx) => {
+      const row = await this.target(id, tx, true);
+      if (row.status !== 'ACTIVE') fail('EMPLOYEE_INACTIVE', 409);
+      const temporaryPassword = generateTemporaryPassword();
+      const passwordHash = await hash(temporaryPassword, {
+        algorithm: Algorithm.Argon2id,
+      });
+      await tx.account.update({
+        where: { employeeId: id },
+        data: {
+          passwordHash,
+          mustChangePassword: true,
+          passwordChangedAt: null,
+          sessionVersion: { increment: 1 },
+        },
+      });
+      return { employee: employee(row), temporaryPassword };
+    });
   }
   async update(id: string, value: unknown) {
     await this.target(id, this.prisma, true);

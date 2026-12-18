@@ -100,6 +100,7 @@ describe('gateway employee routes', () => {
       ['patch', `/employees/${employeeId}`],
       ['delete', `/employees/${employeeId}`],
       ['post', `/employees/${employeeId}/activate`],
+      ['post', `/employees/${employeeId}/reset-password`],
     ] as const) {
       const agent = request(app.getHttpServer());
       await agent[method](`/api/v1${path}`)
@@ -120,6 +121,7 @@ describe('gateway employee routes', () => {
       ['patch', `/employees/${employeeId}`, 200],
       ['delete', `/employees/${employeeId}`, 204],
       ['post', `/employees/${employeeId}/activate`, 200],
+      ['post', `/employees/${employeeId}/reset-password`, 200],
     ] as const) {
       reply = { status, body: { synthetic: true } };
       const agent = request(app.getHttpServer());
@@ -166,6 +168,7 @@ describe('gateway employee routes', () => {
     [403, 'FORBIDDEN'],
     [404, 'NOT_FOUND'],
     [409, 'EMAIL_TAKEN'],
+    [409, 'EMPLOYEE_INACTIVE'],
   ] as const)('preserves upstream %s %s', async (status, code) => {
     actor.role = 'HR_ADMIN';
     reply = { status, body: { code } };
