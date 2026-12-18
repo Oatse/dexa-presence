@@ -114,7 +114,7 @@ describe('employee CRUD', () => {
       .expect(400);
   });
   it('rejects missing department, empty patch and unknown query keys', async () => {
-    prisma.department.findUnique.mockResolvedValue(null);
+    prisma.employee.create.mockRejectedValueOnce({ code: 'P2003' });
     await request(app.getHttpServer())
       .post('/internal/employees')
       .send(body)
@@ -163,7 +163,7 @@ describe('employee CRUD', () => {
               { employeeNumber: 42 },
             ],
           },
-          take: 20,
+          take: 10,
           skip: 0,
         }),
       );

@@ -179,7 +179,7 @@ export function EmployeesPage() {
                 defaultValue={q}
                 placeholder="Nama, email, atau NIK"
                 type="search"
-                maxLength={191}
+                maxLength={100}
               />
             </div>
             <Button variant="secondary" type="submit">

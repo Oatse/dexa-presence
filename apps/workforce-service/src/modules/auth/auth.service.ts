@@ -11,6 +11,7 @@ import type {
 } from '@dexa/contracts';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma.service';
+import { nik } from '../employees/employees.service';
 import { AuthRedis } from './auth.redis';
 
 type Account = Prisma.AccountGetPayload<{ include: { employee: true } }>;
@@ -39,7 +40,7 @@ export class AuthService {
   private actor(account: Account, csrfToken: string): InternalResolveResult {
     return {
       employeeId: account.employeeId,
-      nik: `EMP-${String(account.employee.employeeNumber).padStart(6, '0')}`,
+      nik: nik(account.employee.employeeNumber),
       fullName: account.employee.fullName,
       role: account.role,
       mustChangePassword: account.mustChangePassword,

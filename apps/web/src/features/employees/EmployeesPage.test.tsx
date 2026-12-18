@@ -205,7 +205,7 @@ it('creates trimmed input, shows credentials once, copies them, and discards the
   expect(screen.queryByText(credentials.temporaryPassword)).toBeNull();
 });
 
-it('handles clipboard failure with manual selection and clears credentials on Escape', async () => {
+it('handles clipboard failure with manual selection and keeps credentials on Escape', async () => {
   mockApi();
   vi.stubGlobal('navigator', {
     ...navigator,
@@ -223,7 +223,7 @@ it('handles clipboard failure with manual selection and clears credentials on Es
     await screen.findByText(/Pilih kata sandi lalu salin secara manual/),
   ).toBeTruthy();
   fireEvent(dialog, new Event('cancel', { cancelable: true }));
-  expect(screen.queryByText(credentials.temporaryPassword)).toBeNull();
+  expect(screen.getByText(credentials.temporaryPassword)).toBeTruthy();
 });
 
 it('puts EMAIL_TAKEN on the work email field', async () => {

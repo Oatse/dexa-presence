@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -28,6 +29,7 @@ import type {
   EmployeeCreated,
   Paginated,
 } from '@dexa/contracts';
+import { isUUID } from 'class-validator';
 import { InternalClient } from '../../clients/internal.client';
 import type { AuthRequest } from '../../common/session.guard';
 import { problem, ProblemDto } from '../../common/problem.dto';
@@ -39,6 +41,12 @@ const properties = {
   jobTitle: { type: 'string' as const, minLength: 1, maxLength: 191 },
   joinDate: { type: 'string' as const, format: 'date' },
 };
+
+// Only UUIDs reach Workforce, so a public id can never name an internal route like `eligible`.
+function employeePath(id: string) {
+  if (!isUUID(id)) throw new BadRequestException({ code: 'VALIDATION_FAILED' });
+  return `/employees/${id}`;
+}
 
 @ApiTags('Employees')
 @ApiCookieAuth('dp_session')
@@ -80,7 +88,7 @@ export class EmployeesController {
     type: Number,
     minimum: 1,
     maximum: 100,
-    example: 20,
+    example: 10,
   })
   @ApiOkResponse({
     description: 'Paginated employee directory including HR administrators.',
@@ -99,7 +107,7 @@ export class EmployeesController {
   @ApiOkResponse({ description: 'Employee.' })
   get(@Req() req: AuthRequest, @Param('id') id: string): Promise<Employee> {
     return this.client.workforce(
-      { method: 'GET', path: `/employees/${encodeURIComponent(id)}` },
+      { method: 'GET', path: employeePath(id) },
       req.id,
     );
   }
@@ -147,7 +155,7 @@ export class EmployeesController {
     return this.client.workforce(
       {
         method: 'PATCH',
-        path: `/employees/${encodeURIComponent(id)}`,
+        path: employeePath(id),
         data: body,
       },
       req.id,
@@ -162,7 +170,7 @@ export class EmployeesController {
   })
   async deactivate(@Req() req: AuthRequest, @Param('id') id: string) {
     await this.client.workforce(
-      { method: 'DELETE', path: `/employees/${encodeURIComponent(id)}` },
+      { method: 'DELETE', path: employeePath(id) },
       req.id,
     );
   }
@@ -178,7 +186,7 @@ export class EmployeesController {
     @Param('id') id: string,
   ): Promise<Employee> {
     return this.client.workforce(
-      { method: 'POST', path: `/employees/${encodeURIComponent(id)}/activate` },
+      { method: 'POST', path: `${employeePath(id)}/activate` },
       req.id,
     );
   }

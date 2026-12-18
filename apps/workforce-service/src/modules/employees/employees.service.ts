@@ -97,7 +97,7 @@ export class EmployeesService {
       departmentId,
       status = 'ACTIVE',
       page: p = '1',
-      limit: l = '20',
+      limit: l = '10',
     } = query as Record<string, string>;
     const q = raw.trim();
     const page = Number(p),
@@ -174,15 +174,9 @@ export class EmployeesService {
       throw error;
     }
   }
-  private async data(value: unknown, partial: boolean) {
+  // An unknown department fails the foreign key (P2003) inside write().
+  private data(value: unknown, partial: boolean) {
     const body = input(value, partial);
-    if (
-      body.departmentId &&
-      !(await this.prisma.department.findUnique({
-        where: { id: body.departmentId },
-      }))
-    )
-      fail();
     return {
       ...body,
       ...(body.joinDate
@@ -191,7 +185,7 @@ export class EmployeesService {
     };
   }
   async create(value: unknown): Promise<EmployeeCreated> {
-    const data = await this.data(value, false);
+    const data = this.data(value, false);
     const alphabet =
       'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
     const temporaryPassword = Array.from(
@@ -219,7 +213,7 @@ export class EmployeesService {
   }
   async update(id: string, value: unknown) {
     await this.target(id, this.prisma, true);
-    const data = await this.data(value, true);
+    const data = this.data(value, true);
     return this.write(async (tx) =>
       employee(
         await tx.employee.update({

@@ -15,6 +15,7 @@ import { RedisHealth } from '../src/modules/health/redis.provider';
 const origin = 'http://127.0.0.1:8080';
 const token = 'a'.repeat(43);
 const csrf = 'synthetic-csrf';
+const employeeId = '00000000-0000-4000-8000-000000000009';
 const actor: AuthResponse = {
   employeeId: '00000000-0000-4000-8000-000000000004',
   nik: 'EMP-000002',
@@ -94,11 +95,11 @@ describe('gateway employee routes', () => {
     for (const [method, path] of [
       ['get', '/departments'],
       ['get', '/employees'],
-      ['get', '/employees/id'],
+      ['get', `/employees/${employeeId}`],
       ['post', '/employees'],
-      ['patch', '/employees/id'],
-      ['delete', '/employees/id'],
-      ['post', '/employees/id/activate'],
+      ['patch', `/employees/${employeeId}`],
+      ['delete', `/employees/${employeeId}`],
+      ['post', `/employees/${employeeId}/activate`],
     ] as const) {
       const agent = request(app.getHttpServer());
       await agent[method](`/api/v1${path}`)
@@ -114,11 +115,11 @@ describe('gateway employee routes', () => {
     for (const [method, path, status] of [
       ['get', '/departments', 200],
       ['get', '/employees?q=42&status=ALL', 200],
-      ['get', '/employees/id', 200],
+      ['get', `/employees/${employeeId}`, 200],
       ['post', '/employees', 201],
-      ['patch', '/employees/id', 200],
-      ['delete', '/employees/id', 204],
-      ['post', '/employees/id/activate', 200],
+      ['patch', `/employees/${employeeId}`, 200],
+      ['delete', `/employees/${employeeId}`, 204],
+      ['post', `/employees/${employeeId}/activate`, 200],
     ] as const) {
       reply = { status, body: { synthetic: true } };
       const agent = request(app.getHttpServer());
@@ -169,9 +170,20 @@ describe('gateway employee routes', () => {
     actor.role = 'HR_ADMIN';
     reply = { status, body: { code } };
     const response = await request(app.getHttpServer())
-      .get('/api/v1/employees/id')
+      .get(`/api/v1/employees/${employeeId}`)
       .set('Cookie', `dp_session=${token}`)
       .expect(status);
     expect(response.body).toMatchObject({ code });
+  });
+  it('rejects non-UUID ids before reaching Workforce', async () => {
+    actor.role = 'HR_ADMIN';
+    for (const id of ['eligible', 'not-a-uuid'])
+      await request(app.getHttpServer())
+        .get(`/api/v1/employees/${id}`)
+        .set('Cookie', `dp_session=${token}`)
+        .expect(400, /VALIDATION_FAILED/);
+    expect(
+      calls.filter((call) => call.path.startsWith('/internal/employees')),
+    ).toHaveLength(0);
   });
 });

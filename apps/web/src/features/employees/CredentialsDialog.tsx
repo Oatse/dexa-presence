@@ -21,8 +21,9 @@ export function CredentialsDialog({
       setCopyError(true);
     }
   }
+  // Escape is ignored (pending): the password cannot be shown again.
   return (
-    <EmployeeDialog title="Kredensial karyawan" onClose={onClose}>
+    <EmployeeDialog title="Kredensial karyawan" pending onClose={onClose}>
       <dl className="space-y-3 text-sm">
         {[
           ['Nama', created.employee.fullName],
