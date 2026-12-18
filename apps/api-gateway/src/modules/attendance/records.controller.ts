@@ -22,11 +22,7 @@ import type {
 import { InternalClient } from '../../clients/internal.client';
 import type { AuthRequest } from '../../common/session.guard';
 import { problem } from '../../common/problem.dto';
-import {
-  emptyHistoryRange,
-  invalidQuery,
-  reportingQuery,
-} from '../monitoring/reporting-query';
+import { invalidQuery, reportingQuery } from '../monitoring/reporting-query';
 
 type DirectoryRow = AttendanceRecord['employee'];
 type InternalRecord = Omit<AttendanceRecord, 'employee'> & {
@@ -72,12 +68,11 @@ export class RecordsController {
     @Req() req: AuthRequest,
     @Query() query: Record<string, unknown>,
   ): Promise<AttendanceRecordsResponse> {
-    const { values, page, limit } = reportingQuery(
+    const { values } = reportingQuery(
       query,
       ['q', 'departmentId', 'status', 'from', 'to', 'page', 'limit'],
       ['SEDANG_BEKERJA', 'SELESAI', 'BELUM_LENGKAP'],
     );
-    const range = emptyHistoryRange(values);
     const { q, departmentId, ...attendanceQuery } = values;
     let employeeIds: string[] | undefined;
     if (q !== undefined || departmentId !== undefined) {
@@ -92,12 +87,6 @@ export class RecordsController {
         },
         req.id,
       );
-      if (!employeeIds.length)
-        return {
-          data: [],
-          meta: { page, limit, total: 0, totalPages: 0 },
-          range,
-        };
     }
     const result = await this.client.attendance<
       Paginated<InternalRecord> & { range: { from: string; to: string } }

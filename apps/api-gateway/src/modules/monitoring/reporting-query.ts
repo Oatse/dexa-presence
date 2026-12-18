@@ -34,26 +34,3 @@ export function reportingQuery(
     throw invalidQuery();
   return { values, page, limit };
 }
-
-export function emptyHistoryRange(values: Record<string, string>) {
-  const today = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Jakarta',
-  }).format(new Date());
-  const to = values.to ?? today;
-  const parse = (value: string) => {
-    if (
-      !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
-      value < '1000-01-01' ||
-      !Number.isFinite(Date.parse(value)) ||
-      new Date(value).toISOString().slice(0, 10) !== value
-    )
-      throw invalidQuery();
-    return Date.parse(value);
-  };
-  const end = parse(to);
-  const from =
-    values.from ?? new Date(end - 29 * 86400000).toISOString().slice(0, 10);
-  const span = (end - parse(from)) / 86400000;
-  if (span < 0 || span >= 366) throw invalidQuery();
-  return { from, to };
-}

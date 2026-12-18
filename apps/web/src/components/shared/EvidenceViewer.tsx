@@ -51,6 +51,7 @@ export function EvidenceViewer({
       aria-labelledby="evidence-title"
       onCancel={(event) => {
         event.preventDefault();
+        event.stopPropagation();
         onClose();
       }}
       className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl bg-surface p-0 shadow-sm backdrop:bg-zinc-950/60"

@@ -8,6 +8,7 @@ import {
   HR_ACCOUNT_ID,
   HR_DEPARTMENT_ID,
   HR_EMPLOYEE_ID,
+  INACTIVE_DAYS_AGO,
   MONITORING_EMPLOYEE_IDS,
   MONITORING_DEPARTMENT_IDS,
 } from './fixture-ids';
@@ -130,6 +131,12 @@ async function main() {
     const passwordHash = await hash(employeePassword, {
       algorithm: Algorithm.Argon2id,
     });
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+    }).format(new Date());
+    const deactivatedAt = new Date(
+      Date.parse(`${today}T00:00:00+07:00`) - INACTIVE_DAYS_AGO * 86400000,
+    );
     for (const [index, id] of MONITORING_EMPLOYEE_IDS.entries()) {
       await prisma.$transaction(async (tx) => {
         await tx.employee.upsert({
@@ -143,8 +150,7 @@ async function main() {
             departmentId: MONITORING_DEPARTMENT_IDS[index % 8]!,
             joinDate: new Date('2026-01-05T00:00:00.000Z'),
             status: index < 24 ? 'ACTIVE' : 'INACTIVE',
-            deactivatedAt:
-              index < 24 ? null : new Date('2026-12-01T00:00:00.000Z'),
+            deactivatedAt: index < 24 ? null : deactivatedAt,
           },
         });
         await tx.account.upsert({

@@ -5,6 +5,7 @@ export const EMPLOYEE_ID = '00000000-0000-4000-8000-000000000004';
 export const EMPLOYEE_ACCOUNT_ID = '00000000-0000-4000-8000-000000000005';
 
 // Shared with the Attendance development seed; never includes HR or Budi.
+export const INACTIVE_DAYS_AGO = 15;
 export const MONITORING_EMPLOYEE_IDS = Array.from(
   { length: 29 },
   (_, index) =>

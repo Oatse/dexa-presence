@@ -129,3 +129,17 @@ it('authorizes detail in the database for owner or HR and conceals other owners'
       service.detail(args[0]!, args[1]!, args[2]!),
     ).rejects.toBeInstanceOf(BadRequestException);
 });
+
+it('keeps an empty employee filter in both SQL queries', async () => {
+  const { service, count, findMany } = setup();
+  await expect(service.list({}, { employeeIds: [] })).resolves.toMatchObject({
+    data: [],
+    meta: { total: 0 },
+  });
+  expect(count.mock.calls[0]![0].where).toMatchObject({
+    AND: [{}, { employeeId: { in: [] } }],
+  });
+  expect(findMany).toHaveBeenCalledWith(
+    expect.objectContaining({ where: count.mock.calls[0]![0].where }),
+  );
+});

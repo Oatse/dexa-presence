@@ -1,5 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import type {
@@ -9,7 +15,7 @@ import type {
 } from '@dexa/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '../../lib/api';
-import { MonitoringPage } from './MonitoringPage';
+import { employeeIdentity, MonitoringPage } from './MonitoringPage';
 import { EvidenceViewer } from '../../components/shared/EvidenceViewer';
 
 const row: MonitoringTodayRow = {
@@ -348,6 +354,14 @@ it('loads read-only detail and opens its existing evidence, closes back to detai
   );
   expect(screen.queryByRole('dialog', { name: 'Foto masuk' })).toBeNull();
   await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Foto masuk' }),
+  );
+  const reopened = await screen.findByRole('dialog', { name: 'Foto masuk' });
+  fireEvent(reopened, new Event('cancel', { cancelable: true }));
+  expect(screen.getByRole('dialog', { name: 'Detail absensi' })).toBe(dialog);
+  expect(dialog.hasAttribute('open')).toBe(true);
+  expect(screen.queryByRole('dialog', { name: 'Foto masuk' })).toBeNull();
+  await userEvent.click(
     within(dialog).getByRole('button', { name: 'Tutup detail' }),
   );
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -478,4 +492,12 @@ describe('EvidenceViewer', () => {
     ).toBeTruthy();
     expect(screen.queryByRole('img')).toBeNull();
   });
+});
+
+it('extracts the same identity from today and inactive history without changing attendance status', () => {
+  const employee = { ...row, status: 'INACTIVE' as const };
+  const historical = { ...record, employee };
+  expect(employeeIdentity(row)).toBe(row);
+  expect(employeeIdentity(historical)).toBe(employee);
+  expect(historical.status).toBe(record.status);
 });

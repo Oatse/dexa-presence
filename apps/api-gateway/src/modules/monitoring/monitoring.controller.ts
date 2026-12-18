@@ -1,4 +1,11 @@
-import { Controller, Get, Query, Req, SetMetadata } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Query,
+  Req,
+  SetMetadata,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import {
   ApiCookieAuth,
   ApiExtraModels,
@@ -201,6 +208,8 @@ export class MonitoringController {
         req.actor.employeeId,
         req.id,
       );
+      if (workDate && batch.workDate !== workDate)
+        throw new ServiceUnavailableException({ code: 'UPSTREAM_UNAVAILABLE' });
       workDate = batch.workDate;
       const rows = new Map(batch.rows.map((row) => [row.employeeId, row]));
       data.push(

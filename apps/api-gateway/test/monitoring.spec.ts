@@ -208,34 +208,41 @@ it('joins inactive history to current names with one directory batch', async () 
   );
 });
 
-it('short circuits an empty employee match and still validates dates', async () => {
-  const workforce = jest.fn().mockResolvedValue([]);
-  const attendance = jest.fn();
+it('reports Attendance outage even when the employee filter matches nobody', async () => {
+  const attendance = jest
+    .fn()
+    .mockRejectedValue(
+      new ServiceUnavailableException({ code: 'UPSTREAM_UNAVAILABLE' }),
+    );
   const controller = new RecordsController({
-    workforce,
+    workforce: jest.fn().mockResolvedValue([]),
     attendance,
   } as unknown as InternalClient);
-  const result = await controller.list(req, {
-    q: 'missing',
-    from: workDate,
-    to: workDate,
-    page: '2',
+  await expect(controller.list(req, { q: 'missing' })).rejects.toMatchObject({
+    status: 503,
+    response: { code: 'UPSTREAM_UNAVAILABLE' },
   });
-  expect(result).toEqual({
-    data: [],
-    meta: { page: 2, limit: 10, total: 0, totalPages: 0 },
-    range: { from: workDate, to: workDate },
-  });
-  expect(attendance).not.toHaveBeenCalled();
-  for (const query of [
-    { from: '2026-02-30' },
-    { from: '2025-01-01', to: workDate },
-    { status: 'BELUM_ABSEN' },
-  ])
-    await expect(
-      controller.list(req, { q: 'missing', ...query }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+  expect(attendance).toHaveBeenCalledWith(
+    expect.objectContaining({ data: { employeeIds: [] } }),
+    req.actor.employeeId,
+    req.id,
+  );
 });
+
+it.each(['today', 'summary'] as const)(
+  'rejects mixed business dates across %s batches',
+  async (endpoint) => {
+    const { client, controller } = setup();
+    client.attendance
+      .mockResolvedValueOnce({ workDate, rows: [] })
+      .mockResolvedValueOnce({ workDate: '2026-12-19', rows: [] });
+    await expect(controller[endpoint](req, {})).rejects.toMatchObject({
+      status: 503,
+      response: { code: 'UPSTREAM_UNAVAILABLE' },
+    });
+    expect(client.attendance).toHaveBeenCalledTimes(2);
+  },
+);
 
 it('forwards only the resolved detail actor/role, preserves 404, and validates UUID', async () => {
   const attendance = jest.fn().mockResolvedValue(row);

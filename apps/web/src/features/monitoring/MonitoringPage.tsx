@@ -43,6 +43,10 @@ const statusLabels = {
   BELUM_LENGKAP: 'Belum Lengkap',
 };
 
+export function employeeIdentity(row: MonitoringTodayRow | AttendanceRecord) {
+  return 'employee' in row ? row.employee : row;
+}
+
 export function MonitoringPage() {
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'riwayat' ? 'riwayat' : 'today';
@@ -408,13 +412,9 @@ export function MonitoringPage() {
                         {wibWorkDate(row.workDate)}
                       </td>
                     )}
-                    <th scope="row">
-                      {identity('employee' in row ? row.employee : row)}
-                    </th>
+                    <th scope="row">{identity(employeeIdentity(row))}</th>
                     <td className="text-secondary">
-                      {'employee' in row
-                        ? row.employee.department
-                        : row.department}
+                      {employeeIdentity(row).department}
                     </td>
                     <td>
                       <StatusBadge status={row.status} />
@@ -437,22 +437,18 @@ export function MonitoringPage() {
                   <Card
                     as="article"
                     key={'employee' in row ? row.attendanceId : row.employeeId}
-                    aria-label={
-                      'employee' in row ? row.employee.fullName : row.fullName
-                    }
+                    aria-label={employeeIdentity(row).fullName}
                     className="space-y-4 p-4"
                   >
                     {'employee' in row && (
                       <p className="text-sm">{wibWorkDate(row.workDate)}</p>
                     )}
                     <div className="flex items-start justify-between gap-3">
-                      {identity('employee' in row ? row.employee : row)}
+                      {identity(employeeIdentity(row))}
                       <StatusBadge status={row.status} />
                     </div>
                     <p className="text-sm text-secondary">
-                      {'employee' in row
-                        ? row.employee.department
-                        : row.department}
+                      {employeeIdentity(row).department}
                     </p>
                     <dl className="grid grid-cols-3 gap-3 rounded-xl bg-subtle p-3 text-sm">
                       {[

@@ -2,7 +2,10 @@ import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { requireEnv } from '../src/common/config';
 import { PrismaClient } from '../src/generated/prisma/client';
 import { workDate } from '../src/modules/attendance/attendance.rules';
-import { MONITORING_EMPLOYEE_IDS } from '../../workforce-service/prisma/fixture-ids';
+import {
+  INACTIVE_DAYS_AGO,
+  MONITORING_EMPLOYEE_IDS,
+} from '../../workforce-service/prisma/fixture-ids';
 
 async function main() {
   const prisma = new PrismaClient({
@@ -14,6 +17,8 @@ async function main() {
       // The first-login fixture has never submitted attendance.
       if (index === 0) continue;
       for (let daysAgo = 1; daysAgo <= 30; daysAgo++) {
+        // Inactive fixtures were deactivated at the start of that WIB date.
+        if (index >= 24 && daysAgo <= INACTIVE_DAYS_AGO) continue;
         if ((index + daysAgo) % 5 === 0) continue;
         const date = new Date(today - daysAgo * 86400000)
           .toISOString()
