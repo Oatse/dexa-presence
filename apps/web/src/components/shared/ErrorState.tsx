@@ -7,10 +7,16 @@ import { Card } from '../ui/card';
 export function ErrorState({
   error,
   retry,
+  attendance = false,
 }: {
+  attendance?: boolean;
   error: unknown;
   retry: () => void;
 }) {
+  const unavailable =
+    attendance &&
+    error instanceof ApiError &&
+    (error.status === 503 || error.status === 504);
   return (
     <Card
       role="alert"
@@ -21,8 +27,16 @@ export function ErrorState({
         aria-hidden="true"
         className="text-warning-strong"
       />
-      <h2 className="text-base font-semibold">Gagal memuat data</h2>
-      <p className="text-sm text-secondary">{errorMessage(error)}</p>
+      <h2 className="text-base font-semibold">
+        {unavailable
+          ? 'Data absensi sedang tidak tersedia'
+          : 'Gagal memuat data'}
+      </h2>
+      <p className="text-sm text-secondary">
+        {unavailable
+          ? 'Data absensi belum dapat dimuat saat ini. Silakan coba lagi.'
+          : errorMessage(error)}
+      </p>
       <Button variant="secondary" className="mt-2" onClick={retry}>
         Coba lagi
       </Button>

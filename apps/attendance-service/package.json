@@ -6,7 +6,7 @@
     "dev": "prisma generate && nest start --watch --path tsconfig.json",
     "start": "node dist/main.js",
     "typecheck": "prisma generate && tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
-    "lint": "prisma generate && eslint src test prisma.config.ts",
+    "lint": "prisma generate && eslint src test prisma prisma.config.ts",
     "test": "prisma generate && node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config ../../jest.config.cjs --rootDir . --runInBand"
   },
   "dependencies": {

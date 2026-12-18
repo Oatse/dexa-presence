@@ -12,7 +12,10 @@ import type {
   EligibleEmployee,
   MonitoringTodayResponse,
   Paginated,
+  MonitoringTodayRow,
+  MonitoringSummary,
 } from '@dexa/contracts';
+import { reportingQuery } from './reporting-query';
 import { InternalClient } from '../../clients/internal.client';
 import type { AuthRequest } from '../../common/session.guard';
 import { problem, ProblemDto } from '../../common/problem.dto';
@@ -106,43 +109,114 @@ export class MonitoringController {
       },
     },
   })
+  @ApiQuery({ name: 'q', required: false, maxLength: 100 })
+  @ApiQuery({ name: 'departmentId', required: false, format: 'uuid' })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    enum: ['BELUM_ABSEN', 'SEDANG_BEKERJA', 'SELESAI'],
+  })
   @Get('today')
   async today(
     @Req() req: AuthRequest,
-    @Query('page') page = '1',
-    @Query('limit') limit = '10',
+    @Query() query: Record<string, unknown> = {},
   ): Promise<MonitoringTodayResponse> {
-    const employees = await this.client.eligible<Paginated<EligibleEmployee>>(
-      page,
-      limit,
-      req.id,
+    const { values, page, limit } = reportingQuery(
+      query,
+      ['q', 'departmentId', 'status', 'page', 'limit'],
+      ['BELUM_ABSEN', 'SEDANG_BEKERJA', 'SELESAI'],
     );
-    const batch = await this.client.attendance<AttendanceTodayBatch>(
-      {
-        method: 'POST',
-        path: '/today/batch',
-        data: {
-          employeeIds: employees.data.map((employee) => employee.employeeId),
-        },
-      },
-      req.actor.employeeId,
-      req.id,
+    const roster = await this.roster(req, values);
+    const data = roster.data.filter(
+      (row) => !values.status || row.status === values.status,
     );
-    const rows = new Map(batch.rows.map((row) => [row.employeeId, row]));
+    const total = data.length;
     return {
-      ...employees,
-      workDate: batch.workDate,
-      data: employees.data.map((employee) => ({
-        ...employee,
-        ...(rows.get(employee.employeeId) ?? {
-          attendanceId: null,
-          status: 'BELUM_ABSEN' as const,
-          checkInAt: null,
-          checkOutAt: null,
-          durationSeconds: null,
-          evidence: [],
-        }),
-      })),
+      workDate: roster.workDate,
+      data: data.slice((page - 1) * limit, page * limit),
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
+  }
+
+  @ApiQuery({ name: 'q', required: false, maxLength: 100 })
+  @ApiQuery({ name: 'departmentId', required: false, format: 'uuid' })
+  @Get('summary')
+  @ApiOkResponse({
+    description: 'Counts across the entire filtered eligible roster.',
+  })
+  async summary(
+    @Req() req: AuthRequest,
+    @Query() query: Record<string, unknown>,
+  ): Promise<MonitoringSummary> {
+    const { values } = reportingQuery(query, ['q', 'departmentId'], []);
+    const roster = await this.roster(req, values);
+    return {
+      workDate: roster.workDate,
+      total: roster.data.length,
+      belumAbsen: roster.data.filter((row) => row.status === 'BELUM_ABSEN')
+        .length,
+      sedangBekerja: roster.data.filter(
+        (row) => row.status === 'SEDANG_BEKERJA',
+      ).length,
+      selesai: roster.data.filter((row) => row.status === 'SELESAI').length,
+    };
+  }
+
+  private async roster(req: AuthRequest, query: Record<string, string>) {
+    // shortcut: gateway pages the whole eligible roster per request; fine for hundreds of employees, move filtering into a reporting read model beyond that.
+    const employees: EligibleEmployee[] = [];
+    const filters = Object.fromEntries(
+      ['q', 'departmentId'].flatMap((key) =>
+        query[key] === undefined ? [] : [[key, query[key]]],
+      ),
+    );
+    let page = 1;
+    let totalPages: number;
+    do {
+      const batch = await this.client.eligible<Paginated<EligibleEmployee>>(
+        String(page),
+        '100',
+        req.id,
+        filters,
+      );
+      employees.push(...batch.data);
+      totalPages = batch.meta.totalPages;
+      page++;
+    } while (page <= totalPages);
+    const data: MonitoringTodayRow[] = [];
+    let workDate = '';
+    // Even an empty roster must contact Attendance: an outage is never a successful zero count.
+    for (
+      let offset = 0;
+      offset < Math.max(employees.length, 1);
+      offset += 100
+    ) {
+      const slice = employees.slice(offset, offset + 100);
+      const batch = await this.client.attendance<AttendanceTodayBatch>(
+        {
+          method: 'POST',
+          path: '/today/batch',
+          data: { employeeIds: slice.map((employee) => employee.employeeId) },
+        },
+        req.actor.employeeId,
+        req.id,
+      );
+      workDate = batch.workDate;
+      const rows = new Map(batch.rows.map((row) => [row.employeeId, row]));
+      data.push(
+        ...slice.map((employee) => ({
+          ...employee,
+          ...(rows.get(employee.employeeId) ?? {
+            attendanceId: null,
+            status: 'BELUM_ABSEN' as const,
+            checkInAt: null,
+            checkOutAt: null,
+            durationSeconds: null,
+            evidence: [],
+          }),
+        })),
+      );
+    }
+    return { workDate, data };
   }
 }

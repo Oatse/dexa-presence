@@ -1,3 +1,4 @@
+import { RecordsService } from '../src/modules/attendance/records.service';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../src/prisma.service';
@@ -37,6 +38,68 @@ suite('personal history on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
     await prisma.attendanceEvidence.deleteMany();
     await prisma.attendance.deleteMany();
     actor = randomUUID();
+  });
+
+  it('filters HR records in SQL before pagination with descending check-in and id tie-breakers', async () => {
+    const records = new RecordsService(prisma, () => today);
+    const other = randomUUID();
+    const past = await insert(actor, '2026-12-17');
+    const done = await insert(actor, '2026-12-18', true);
+    const open = await insert(other, '2026-12-18');
+    const tie = await insert(randomUUID(), '2026-12-18');
+    const later = await insert(randomUUID(), '2026-12-18');
+    await prisma.attendance.update({
+      where: { id: later.id },
+      data: { checkInAt: new Date('2026-12-18T02:00:00Z') },
+    });
+    const expectedIds = [done.id, open.id, tie.id].sort().reverse();
+    const all = await records.list({}, {});
+    expect(all.data.map((row) => row.attendanceId)).toEqual([
+      later.id,
+      ...expectedIds,
+      past.id,
+    ]);
+    for (const [status, ids] of [
+      ['SELESAI', [done.id]],
+      ['BELUM_LENGKAP', [past.id]],
+      ['SEDANG_BEKERJA', [later.id, ...[open.id, tie.id].sort().reverse()]],
+    ] as const) {
+      const result = await records.list({ status, limit: '1' }, {});
+      expect(result.meta.total).toBe(ids.length);
+      expect(result.data.map((row) => row.attendanceId)).toEqual(
+        ids.slice(0, 1),
+      );
+      if (ids.length > 1) {
+        const second = await records.list(
+          { status, limit: '1', page: '2' },
+          {},
+        );
+        expect(second.data[0]?.attendanceId).toBe(ids[1]);
+      }
+    }
+    const filtered = await records.list({}, { employeeIds: [actor] });
+    expect(filtered.data.map((row) => row.attendanceId)).toEqual([
+      done.id,
+      past.id,
+    ]);
+    expect((await records.list({}, { employeeIds: [] })).meta.total).toBe(0);
+    expect(
+      (await records.detail(done.id, actor, 'EMPLOYEE')).attendanceId,
+    ).toBe(done.id);
+    await expect(
+      records.detail(done.id, other, 'EMPLOYEE'),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(
+      (await records.detail(done.id, other, 'HR_ADMIN')).attendanceId,
+    ).toBe(done.id);
+    for (const query of [
+      { from: '2026-02-30' },
+      { from: '2025-01-01' },
+      { from: '2026-12-19' },
+    ])
+      await expect(records.list(query, {})).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
   });
 
   it('includes both range boundaries, only own records, statuses, duration and undeleted evidence', async () => {

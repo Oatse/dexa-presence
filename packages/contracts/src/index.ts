@@ -108,3 +108,41 @@ export interface EmployeeCreated {
   employee: Employee;
   temporaryPassword: string;
 }
+
+/** Query of GET /monitoring/today and /monitoring/summary; filters apply before pagination. */
+export interface MonitoringTodayQuery {
+  q?: string;
+  departmentId?: string;
+  status?: Exclude<AttendanceStatus, 'BELUM_LENGKAP'>;
+  page?: number;
+  limit?: number;
+}
+/** Counts over the whole filtered roster for the WIB business date, not one page. */
+export interface MonitoringSummary {
+  workDate: string;
+  total: number;
+  belumAbsen: number;
+  sedangBekerja: number;
+  selesai: number;
+}
+/** One submitted attendance with the employee's current directory data. */
+export interface AttendanceRecord {
+  attendanceId: string;
+  workDate: string;
+  status: Exclude<AttendanceStatus, 'BELUM_ABSEN'>;
+  checkInAt: string;
+  checkOutAt: string | null;
+  durationSeconds: number | null;
+  evidence: ('CHECK_IN' | 'CHECK_OUT')[];
+  employee: {
+    employeeId: string;
+    nik: string;
+    fullName: string;
+    department: string;
+    status: EmployeeStatus;
+  };
+}
+/** GET /attendances (HR): q, departmentId, status, from, to, page, limit. */
+export interface AttendanceRecordsResponse extends Paginated<AttendanceRecord> {
+  range: { from: string; to: string };
+}

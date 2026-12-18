@@ -1,3 +1,4 @@
+import { RecordsController } from './modules/attendance/records.controller';
 import { EmployeesController } from './modules/employees/employees.controller';
 import { HistoryController } from './modules/attendance/history.controller';
 import { HttpModule } from '@nestjs/axios';
@@ -32,6 +33,7 @@ export class AppModule {
         AuthController,
         AttendanceController,
         HistoryController,
+        RecordsController,
         MonitoringController,
         EmployeesController,
       ],

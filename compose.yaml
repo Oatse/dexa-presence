@@ -72,7 +72,7 @@ services:
     volumes:
       - ./apps/attendance-service/prisma:/workspace/apps/attendance-service/prisma
     entrypoint: ['pnpm', 'exec']
-    command: ['prisma', 'migrate', 'deploy']
+    command: ['sh', '-c', 'prisma migrate deploy && prisma db seed']
     depends_on:
       mysql:
         condition: service_healthy

@@ -28,7 +28,7 @@ export default defineConfig(
   {
     files: [
       'apps/*/test/**/*.ts',
-      'apps/workforce-service/prisma/**/*.ts',
+      'apps/*/prisma/**/*.ts',
       'apps/workforce-service/prisma.config.ts',
       'apps/attendance-service/prisma.config.ts',
     ],

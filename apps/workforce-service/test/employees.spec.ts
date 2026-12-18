@@ -39,7 +39,7 @@ describe('eligible employee roster', () => {
     findMany.mockReset().mockResolvedValue([
       {
         id: 'synthetic-id',
-        employeeNumber: 1000001,
+        employeeNumber: 100001,
         fullName: 'Synthetic Employee',
         department: { name: 'Synthetic Department' },
       },
@@ -54,7 +54,7 @@ describe('eligible employee roster', () => {
         data: [
           {
             employeeId: 'synthetic-id',
-            nik: 'EMP-1000001',
+            nik: 'EMP-100001',
             fullName: 'Synthetic Employee',
             department: 'Synthetic Department',
           },
@@ -73,6 +73,90 @@ describe('eligible employee roster', () => {
       take: 5,
       include: { department: true },
     });
+  });
+
+  it('applies directory name/email/NIK and department filters before pagination', async () => {
+    const departmentId = '00000000-0000-4000-8000-000000000010';
+    await request(app.getHttpServer())
+      .get(`/internal/employees/eligible?q=EMP-42&departmentId=${departmentId}`)
+      .expect(200);
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          departmentId,
+          OR: [
+            { fullName: { contains: 'EMP-42' } },
+            { workEmail: { contains: 'EMP-42' } },
+            { employeeNumber: 42 },
+          ],
+        }) as unknown,
+      }),
+    );
+    for (const query of [
+      'q=a&q=b',
+      'q=' + 'x'.repeat(101),
+      'departmentId=bad',
+      'extra=bad',
+    ])
+      await request(app.getHttpServer())
+        .get(`/internal/employees/eligible?${query}`)
+        .expect(400);
+  });
+
+  it('looks up ids without restricting employment status and returns current batch identities', async () => {
+    findMany.mockResolvedValueOnce([{ id: 'inactive-id' }]);
+    await request(app.getHttpServer())
+      .get('/internal/employees/ids?q=Synthetic')
+      .expect(200, ['inactive-id']);
+    expect(findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          OR: [
+            { fullName: { contains: 'Synthetic' } },
+            { workEmail: { contains: 'Synthetic' } },
+          ],
+        },
+        take: 1001,
+      }),
+    );
+    const id = '00000000-0000-4000-8000-000000000010';
+    findMany.mockResolvedValueOnce([
+      {
+        id,
+        employeeNumber: 42,
+        fullName: 'Current name',
+        department: { name: 'Current department' },
+        status: 'INACTIVE',
+      },
+    ]);
+    await request(app.getHttpServer())
+      .post('/internal/employees/batch')
+      .send({ ids: [id] })
+      .expect(200, [
+        {
+          employeeId: id,
+          nik: 'EMP-000042',
+          fullName: 'Current name',
+          department: 'Current department',
+          status: 'INACTIVE',
+        },
+      ]);
+    for (const body of [
+      { ids: Array(101).fill(id) },
+      { ids: ['bad'] },
+      { ids: [id], role: 'HR_ADMIN' },
+      {},
+    ])
+      await request(app.getHttpServer())
+        .post('/internal/employees/batch')
+        .send(body)
+        .expect(400);
+    findMany.mockResolvedValueOnce(
+      Array.from({ length: 1001 }, () => ({ id })),
+    );
+    await request(app.getHttpServer())
+      .get('/internal/employees/ids')
+      .expect(400);
   });
 
   it('defaults to ten per page and pads the NIK', async () => {

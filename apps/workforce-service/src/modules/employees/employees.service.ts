@@ -10,6 +10,7 @@ import type {
 } from '@dexa/contracts';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma.service';
+import { AuthRedis } from '../auth/auth.redis';
 
 const include = { department: true, account: true } as const;
 type Row = Prisma.EmployeeGetPayload<{ include: typeof include }>;
@@ -17,6 +18,35 @@ const fail = (code = 'VALIDATION_FAILED', status = 400): never => {
   throw new HttpException({ code }, status);
 };
 export const nik = (number: number) => `EMP-${String(number).padStart(6, '0')}`;
+export function directoryWhere(
+  query: Record<string, unknown>,
+): Prisma.EmployeeWhereInput {
+  if (
+    Object.keys(query).some((key) => !['q', 'departmentId'].includes(key)) ||
+    Object.values(query).some((value) => typeof value !== 'string')
+  )
+    fail();
+  const q = (query.q as string | undefined)?.trim() ?? '';
+  const departmentId = query.departmentId as string | undefined;
+  if (q.length > 100 || (departmentId !== undefined && !isUUID(departmentId)))
+    fail();
+  const match = /^(?:EMP-)?(\d+)$/i.exec(q);
+  const number = match ? Number(match[1]) : NaN;
+  return {
+    ...(departmentId ? { departmentId } : {}),
+    ...(q
+      ? {
+          OR: [
+            { fullName: { contains: q } },
+            { workEmail: { contains: q } },
+            ...(Number.isSafeInteger(number) && number <= 4294967295
+              ? [{ employeeNumber: number }]
+              : []),
+          ],
+        }
+      : {}),
+  } satisfies Prisma.EmployeeWhereInput;
+}
 function generateTemporaryPassword() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
   return Array.from(
@@ -81,7 +111,10 @@ function input(value: unknown, partial: boolean): Partial<EmployeeInput> {
 
 @Injectable()
 export class EmployeesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: AuthRedis,
+  ) {}
 
   departments() {
     return this.prisma.department.findMany({
@@ -122,22 +155,12 @@ export class EmployeesService {
       !Number.isSafeInteger((page - 1) * limit)
     )
       fail();
-    const match = /^(?:EMP-)?(\d+)$/i.exec(q);
-    const number = match ? Number(match[1]) : NaN;
     const where: Prisma.EmployeeWhereInput = {
+      ...directoryWhere({
+        q: raw,
+        ...(departmentId === undefined ? {} : { departmentId }),
+      }),
       ...(status === 'ALL' ? {} : { status: status as 'ACTIVE' | 'INACTIVE' }),
-      ...(departmentId ? { departmentId } : {}),
-      ...(q
-        ? {
-            OR: [
-              { fullName: { contains: q } },
-              { workEmail: { contains: q } },
-              ...(Number.isSafeInteger(number) && number <= 4294967295
-                ? [{ employeeNumber: number }]
-                : []),
-            ],
-          }
-        : {}),
     };
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.employee.count({ where }),
@@ -214,24 +237,27 @@ export class EmployeesService {
     return { employee: employee(row), temporaryPassword };
   }
   async resetPassword(id: string): Promise<EmployeeCreated> {
-    return this.write(async (tx) => {
-      const row = await this.target(id, tx, true);
-      if (row.status !== 'ACTIVE') fail('EMPLOYEE_INACTIVE', 409);
-      const temporaryPassword = generateTemporaryPassword();
-      const passwordHash = await hash(temporaryPassword, {
-        algorithm: Algorithm.Argon2id,
-      });
-      await tx.account.update({
-        where: { employeeId: id },
-        data: {
-          passwordHash,
-          mustChangePassword: true,
-          passwordChangedAt: null,
-          sessionVersion: { increment: 1 },
-        },
-      });
-      return { employee: employee(row), temporaryPassword };
+    const row = await this.target(id, this.prisma, true);
+    if (row.status !== 'ACTIVE') fail('EMPLOYEE_INACTIVE', 409);
+    const temporaryPassword = generateTemporaryPassword();
+    const passwordHash = await hash(temporaryPassword, {
+      algorithm: Algorithm.Argon2id,
     });
+    // Re-check ACTIVE in the write itself: a deactivation may commit after the read above.
+    const { count } = await this.prisma.account.updateMany({
+      where: { employeeId: id, employee: { status: 'ACTIVE' } },
+      data: {
+        passwordHash,
+        mustChangePassword: true,
+        passwordChangedAt: null,
+        sessionVersion: { increment: 1 },
+      },
+    });
+    if (count !== 1) fail('EMPLOYEE_INACTIVE', 409);
+    // People usually ask for a reset after locking themselves out; the new password must work now.
+    // Best effort: the reset is committed, and an unreachable Redis also blocks login itself.
+    await this.redis.client.del(`auth:fail:${id}`).catch(() => undefined);
+    return { employee: employee(row), temporaryPassword };
   }
   async update(id: string, value: unknown) {
     await this.target(id, this.prisma, true);

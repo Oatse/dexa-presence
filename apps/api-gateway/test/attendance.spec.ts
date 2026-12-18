@@ -347,7 +347,7 @@ describe('gateway attendance routes', () => {
       ],
     });
     expect(calls.map((call) => call.path)).toEqual([
-      '/internal/employees/eligible?page=1&limit=10',
+      '/internal/employees/eligible?page=1&limit=100',
       '/internal/attendances/today/batch',
     ]);
     expect(JSON.parse(calls[1]!.body.toString()) as unknown).toEqual({
@@ -355,7 +355,7 @@ describe('gateway attendance routes', () => {
     });
   });
 
-  it('merges a submitted row, forwards pagination and handles an empty page', async () => {
+  it('merges submitted rows before public pagination and handles an empty roster', async () => {
     actor.role = 'HR_ADMIN';
     const row = {
       employeeId: actor.employeeId,
@@ -368,9 +368,14 @@ describe('gateway attendance routes', () => {
     };
     reply.body = { workDate: '2026-12-18', rows: [row] };
     expect(
-      (await get('/monitoring/today?page=2&limit=5').expect(200)).body,
+      (await get('/monitoring/today?page=1&limit=5').expect(200)).body,
     ).toMatchObject({ data: [{ ...eligible.data[0], ...row }] });
-    expect(calls[0]!.path).toBe('/internal/employees/eligible?page=2&limit=5');
+    expect(calls[0]!.path).toBe(
+      '/internal/employees/eligible?page=1&limit=100',
+    );
+    expect(
+      (await get('/monitoring/today?page=2&limit=5').expect(200)).body,
+    ).toMatchObject({ data: [], meta: { total: 1 } });
     eligible.data = [];
     calls = [];
     expect((await get('/monitoring/today').expect(200)).body).toMatchObject({
@@ -388,6 +393,22 @@ describe('gateway attendance routes', () => {
     batchFails = false;
     workforceFails = true;
     await get('/monitoring/today').expect(503);
+  });
+
+  it('maps unavailable Attendance to an explicit 503 on all reporting routes', async () => {
+    actor.role = 'HR_ADMIN';
+    batchFails = true;
+    reply = { status: 500, body: {} };
+    for (const path of [
+      '/monitoring/today',
+      '/monitoring/summary',
+      '/attendances',
+      `/attendances/${key}`,
+    ]) {
+      const response = await get(path).expect(503);
+      expect(response.body).toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
+      expect(response.body as object).not.toHaveProperty('data');
+    }
   });
 
   it('forwards JPEG bytes with only the session actor and role', async () => {

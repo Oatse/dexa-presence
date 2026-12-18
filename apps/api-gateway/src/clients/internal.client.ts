@@ -85,7 +85,7 @@ export class InternalClient {
     request: {
       method: 'GET' | 'POST';
       path: string;
-      data?: Buffer | { employeeIds: string[] };
+      data?: Buffer | { employeeIds?: string[] };
       responseType?: 'arraybuffer';
       headers?: Record<string, string>;
     },
@@ -140,13 +140,18 @@ export class InternalClient {
     );
   }
 
-  eligible<T>(page: string, limit: string, requestId: string): Promise<T> {
+  eligible<T>(
+    page: string,
+    limit: string,
+    requestId: string,
+    filters: Record<string, string> = {},
+  ): Promise<T> {
     return this.call<T>(
       'workforce',
       {
         method: 'GET',
         url: '/internal/employees/eligible',
-        params: { page, limit },
+        params: { page, limit, ...filters },
       },
       requestId,
       (status, _data, code) => {

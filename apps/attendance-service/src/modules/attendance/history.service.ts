@@ -31,6 +31,20 @@ function integer(value: unknown, fallback: number, max: number) {
   return result;
 }
 
+export function historyRange(query: HistoryQuery, today: string) {
+  const to = date(query.to ?? today);
+  const from = date(
+    query.from ??
+      new Date(Date.parse(to) - 29 * day).toISOString().slice(0, 10),
+  );
+  const span = (Date.parse(to) - Date.parse(from)) / day;
+  const page = integer(query.page, 1, Number.MAX_SAFE_INTEGER);
+  const limit = integer(query.limit, 10, 100);
+  if (span < 0 || span >= 366 || !Number.isSafeInteger((page - 1) * limit))
+    throw invalid();
+  return { from, to, page, limit };
+}
+
 @Injectable()
 export class HistoryService {
   constructor(
@@ -40,16 +54,7 @@ export class HistoryService {
 
   async history(actor: string, query: HistoryQuery) {
     const today = workDate(this.clock());
-    const to = date(query.to ?? today);
-    const from = date(
-      query.from ??
-        new Date(Date.parse(to) - 29 * day).toISOString().slice(0, 10),
-    );
-    const span = (Date.parse(to) - Date.parse(from)) / day;
-    const page = integer(query.page, 1, Number.MAX_SAFE_INTEGER);
-    const limit = integer(query.limit, 10, 100);
-    if (span < 0 || span >= 366 || !Number.isSafeInteger((page - 1) * limit))
-      throw invalid();
+    const { from, to, page, limit } = historyRange(query, today);
     const where = {
       employeeId: actor,
       workDate: { gte: new Date(from), lte: new Date(to) },

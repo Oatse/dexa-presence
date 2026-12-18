@@ -11,7 +11,7 @@
 | `apps/web/src/features/{auth,profile}`, `src/lib` | Login, forced change, profile, logout, API client and error copy (built) | 2.3 |
 | `apps/web/src/features/employees` | Data Karyawan: directory, filters, create/edit dialog, one-time credentials, deactivate/activate, password reset (built) | 4.1–4.2 |
 | `apps/web/src/features/attendance` | Beranda card, camera capture for both actions, Riwayat (built) | 3.2–3.4 |
-| `apps/web/src/features/monitoring` | Today's monitoring table and evidence viewer (built); summary and history tabs next | 3.3, 4.3 |
+| `apps/web/src/features/monitoring` | Today and history tabs, summary cards, filters, attendance detail, outage state (built) | 3.3, 4.3 |
 | `apps/api-gateway/src/{common,clients,modules}` | Config, problem filter, logging, internal HTTP client, `/health` (built); controllers, guards and OpenAPI next | 1.3 |
 | `apps/{workforce,attendance}-service/src/common` | Env config, internal token guard, request-ID logging | 1.3 |
 | `apps/workforce-service/src/modules/auth` | Login, session resolve, password change, lockout (built) | 2.2 |

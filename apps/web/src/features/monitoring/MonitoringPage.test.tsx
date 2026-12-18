@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import type {
+  AttendanceRecord,
   MonitoringTodayResponse,
   MonitoringTodayRow,
 } from '@dexa/contracts';
@@ -50,10 +51,57 @@ const response: MonitoringTodayResponse = {
 function Location() {
   return <p data-testid="location">{useLocation().search}</p>;
 }
-function show() {
+const summary = {
+  workDate: '2026-12-18',
+  total: 11,
+  belumAbsen: 5,
+  sedangBekerja: 4,
+  selesai: 2,
+};
+const record: AttendanceRecord = {
+  attendanceId: 'attendance',
+  workDate: '2026-12-18',
+  status: 'SEDANG_BEKERJA',
+  checkInAt: row.checkInAt!,
+  checkOutAt: null,
+  durationSeconds: null,
+  evidence: ['CHECK_IN'],
+  employee: {
+    employeeId: row.employeeId,
+    nik: row.nik,
+    fullName: row.fullName,
+    department: row.department,
+    status: 'INACTIVE',
+  },
+};
+const historyResponse = {
+  data: [record],
+  meta: response.meta,
+  range: { from: '2026-11-19', to: '2026-12-18' },
+};
+function mockApi(override?: (url: string) => Response | undefined) {
+  const fetchMock = vi.fn((url: string) => {
+    const overridden = override?.(url);
+    if (overridden) return Promise.resolve(overridden);
+    const path = new URL(url, 'http://localhost').pathname;
+    const data = path.endsWith('/departments')
+      ? [{ id: 'ops', name: 'Operations', code: 'OPS' }]
+      : path.endsWith('/summary')
+        ? summary
+        : path.endsWith('/today')
+          ? response
+          : path.endsWith('/attendances')
+            ? historyResponse
+            : record;
+    return Promise.resolve(new Response(JSON.stringify(data)));
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+function show(url = '/monitoring') {
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/monitoring']}>
+      <MemoryRouter initialEntries={[url]}>
         <MonitoringPage />
         <Location />
       </MemoryRouter>
@@ -65,14 +113,14 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '');
   };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
+  };
 });
 
 describe('MonitoringPage', () => {
   it('renders status, WIB date and times, offers photos only for evidence, and updates URL pagination', async () => {
-    const fetchMock = vi.fn(() =>
-      Promise.resolve(new Response(JSON.stringify(response))),
-    );
-    vi.stubGlobal('fetch', fetchMock);
+    const fetchMock = mockApi();
     show();
     const table = await screen.findByRole('table');
     expect(within(table).getByText('Sedang Bekerja')).toBeTruthy();
@@ -110,33 +158,214 @@ describe('MonitoringPage', () => {
   });
 
   it('shows an upstream failure with retry rather than an empty roster', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValueOnce(
-          new Response(JSON.stringify({ code: 'UPSTREAM_UNAVAILABLE' }), {
-            status: 503,
-          }),
-        )
-        .mockResolvedValueOnce(
-          new Response(
-            JSON.stringify({
-              ...response,
-              data: [],
-              meta: { ...response.meta, total: 0, totalPages: 0 },
-            }),
-          ),
-        ),
+    let failed = true;
+    mockApi((url) =>
+      url.includes('/today')
+        ? failed
+          ? new Response(JSON.stringify({ code: 'UPSTREAM_UNAVAILABLE' }), {
+              status: 503,
+            })
+          : new Response(JSON.stringify({ ...response, data: [] }))
+        : undefined,
     );
     show();
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Coba lagi' }),
-    );
     expect(
-      await screen.findByText('Belum ada karyawan pada halaman ini.'),
+      await screen.findByText('Data absensi sedang tidak tersedia'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Tidak ada karyawan/)).toBeNull();
+    failed = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Coba lagi' }));
+    expect(
+      await screen.findByText('Tidak ada karyawan sesuai filter.'),
     ).toBeTruthy();
   });
+});
+
+it('submits nonempty filters, resets the page, and toggles summary status without filtering counts', async () => {
+  const fetchMock = mockApi();
+  show('/monitoring?halaman=2');
+  await screen.findByRole('table');
+  await userEvent.type(screen.getByLabelText('Cari'), 'Synthetic');
+  await userEvent.selectOptions(screen.getByLabelText('Departemen'), 'ops');
+  await userEvent.click(screen.getByRole('button', { name: 'Terapkan' }));
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/monitoring/today?page=1&limit=10&q=Synthetic&departmentId=ops',
+      expect.anything(),
+    ),
+  );
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/v1/monitoring/summary?q=Synthetic&departmentId=ops',
+    expect.anything(),
+  );
+  const working = screen.getByRole('button', { name: 'Sedang Bekerja 4' });
+  await userEvent.click(working);
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/monitoring/today?page=1&limit=10&q=Synthetic&departmentId=ops&status=SEDANG_BEKERJA',
+      expect.anything(),
+    ),
+  );
+  expect(working.getAttribute('aria-pressed')).toBe('true');
+  await userEvent.click(working);
+  expect(screen.getByTestId('location').textContent).not.toContain('status=');
+  for (const [url] of fetchMock.mock.calls) {
+    for (const value of new URL(url, 'http://localhost').searchParams.values())
+      expect(value).not.toBe('');
+    if (url.includes('/summary')) expect(url).not.toContain('status');
+  }
+});
+
+it('switches tabs with keyboard links and preserves separate URL filters, dates and pages', async () => {
+  const fetchMock = mockApi();
+  show('/monitoring?q=Today&halaman=2');
+  await screen.findByRole('table');
+  const link = screen.getByRole('link', { name: 'Riwayat' });
+  link.focus();
+  await userEvent.keyboard('{Enter}');
+  await screen.findByRole('table', { name: 'Riwayat absensi karyawan' });
+  expect(screen.getByTestId('location').textContent).toContain('tab=riwayat');
+  expect(screen.getByLabelText<HTMLInputElement>('Cari').value).toBe('');
+  expect(screen.getByLabelText<HTMLInputElement>('Dari').value).toBe(
+    '2026-11-19',
+  );
+  expect(screen.getByLabelText<HTMLInputElement>('Sampai').value).toBe(
+    '2026-12-18',
+  );
+  expect(within(screen.getByRole('table')).getByText('Nonaktif')).toBeTruthy();
+  expect(
+    within(screen.getByRole('article')).getByText('Nonaktif'),
+  ).toBeTruthy();
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/v1/attendances?page=1&limit=10',
+    expect.anything(),
+  );
+  await userEvent.type(screen.getByLabelText('Cari'), 'History');
+  await userEvent.selectOptions(
+    screen.getByLabelText('Status'),
+    'BELUM_LENGKAP',
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Terapkan' }));
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/attendances?page=1&limit=10&q=History&status=BELUM_LENGKAP&from=2026-11-19&to=2026-12-18',
+      expect.anything(),
+    ),
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Berikutnya' }));
+  await userEvent.click(screen.getByRole('link', { name: 'Hari ini' }));
+  expect(screen.getByLabelText<HTMLInputElement>('Cari').value).toBe('Today');
+  expect(
+    new URLSearchParams(screen.getByTestId('location').textContent ?? '').get(
+      'halaman',
+    ),
+  ).toBe('2');
+  await userEvent.click(screen.getByRole('link', { name: 'Riwayat' }));
+  expect(screen.getByLabelText<HTMLInputElement>('Cari').value).toBe('History');
+  expect(screen.getByLabelText<HTMLSelectElement>('Status').value).toBe(
+    'BELUM_LENGKAP',
+  );
+  expect(
+    new URLSearchParams(screen.getByTestId('location').textContent ?? '').get(
+      'halaman',
+    ),
+  ).toBe('2');
+});
+
+it('keeps table visible when summary fails and exposes an accessible note and retry', async () => {
+  mockApi((url) =>
+    url.includes('/summary')
+      ? new Response(JSON.stringify({ code: 'UPSTREAM_TIMEOUT' }), {
+          status: 504,
+        })
+      : undefined,
+  );
+  show();
+  await screen.findByRole('table');
+  expect(
+    await screen.findByText('Ringkasan absensi sedang tidak tersedia.'),
+  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Total karyawan —' })).toBeTruthy();
+  expect(
+    screen.getByRole('button', { name: 'Muat ulang ringkasan' }),
+  ).toBeTruthy();
+});
+
+it('validates history ranges before requesting and allows exactly 366 dates', async () => {
+  const fetchMock = mockApi();
+  show('/monitoring?tab=riwayat&halaman=2');
+  await screen.findByRole('table');
+  const initialCalls = fetchMock.mock.calls.length;
+  for (const from of ['2026-12-19', '2025-12-17']) {
+    await userEvent.clear(screen.getByLabelText('Dari'));
+    await userEvent.type(screen.getByLabelText('Dari'), from);
+    await userEvent.click(screen.getByRole('button', { name: 'Terapkan' }));
+    expect(screen.getByText(/paling lama 366 hari/)).toBeTruthy();
+    expect(fetchMock.mock.calls.length).toBe(initialCalls);
+  }
+  await userEvent.clear(screen.getByLabelText('Dari'));
+  await userEvent.type(screen.getByLabelText('Dari'), '2025-12-18');
+  await userEvent.click(screen.getByRole('button', { name: 'Terapkan' }));
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/attendances?page=1&limit=10&from=2025-12-18&to=2026-12-18',
+      expect.anything(),
+    ),
+  );
+});
+
+it('loads read-only detail and opens its existing evidence, closes back to detail', async () => {
+  const fetchMock = mockApi((url) =>
+    url.includes('/evidences/')
+      ? new Response(new Blob(['jpeg'], { type: 'image/jpeg' }))
+      : undefined,
+  );
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:detail');
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+  show('/monitoring?tab=riwayat');
+  const table = await screen.findByRole('table');
+  await userEvent.click(within(table).getByRole('button', { name: 'Detail' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Detail absensi' });
+  expect(await within(dialog).findByText(row.fullName)).toBeTruthy();
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/v1/attendances/attendance',
+    expect.anything(),
+  );
+  expect(within(dialog).queryByRole('textbox')).toBeNull();
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Foto masuk' }),
+  );
+  const photo = await screen.findByRole('dialog', { name: 'Foto masuk' });
+  expect((await within(photo).findByRole('img')).getAttribute('src')).toBe(
+    'blob:detail',
+  );
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/v1/attendances/attendance/evidences/check-in',
+    expect.anything(),
+  );
+  await userEvent.click(
+    within(photo).getByRole('button', { name: 'Tutup foto' }),
+  );
+  expect(screen.queryByRole('dialog', { name: 'Foto masuk' })).toBeNull();
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Tutup detail' }),
+  );
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('history timeout is an outage, not an empty range', async () => {
+  mockApi((url) =>
+    new URL(url, 'http://localhost').pathname === '/api/v1/attendances'
+      ? new Response(JSON.stringify({ code: 'UPSTREAM_TIMEOUT' }), {
+          status: 504,
+        })
+      : undefined,
+  );
+  show('/monitoring?tab=riwayat');
+  expect(
+    await screen.findByText('Data absensi sedang tidak tersedia'),
+  ).toBeTruthy();
+  expect(screen.queryByText('Tidak ada absensi pada rentang ini.')).toBeNull();
 });
 
 describe('EvidenceViewer', () => {

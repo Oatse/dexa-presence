@@ -1,3 +1,5 @@
+import { RecordsController } from './modules/attendance/records.controller';
+import { RecordsService } from './modules/attendance/records.service';
 import { HistoryController } from './modules/attendance/history.controller';
 import { HistoryService } from './modules/attendance/history.service';
 import {
@@ -31,11 +33,17 @@ export class AppModule implements NestModule {
     return {
       module: AppModule,
       imports: [LoggerModule.forRoot(logging)],
-      controllers: [HealthController, AttendanceController, HistoryController],
+      controllers: [
+        HealthController,
+        AttendanceController,
+        HistoryController,
+        RecordsController,
+      ],
       providers: [
         PrismaService,
         AttendanceService,
         HistoryService,
+        RecordsService,
         LocalPhotoStore,
         { provide: CLOCK, useValue: () => new Date() },
         {

@@ -1,5 +1,7 @@
 import { verify } from '@node-rs/argon2';
 import type { Prisma } from '../src/generated/prisma/client';
+import { EmployeesController } from '../src/modules/employees/employees.controller';
+import { AuthRedis } from '../src/modules/auth/auth.redis';
 import { EmployeesService } from '../src/modules/employees/employees.service';
 import { PrismaService } from '../src/prisma.service';
 
@@ -25,7 +27,9 @@ suite('employee provisioning on MySQL (WORKFORCE_TEST_DATABASE_URL)', () => {
     process.env.DATABASE_URL = url;
     prisma = new PrismaService();
     await prisma.$connect();
-    service = new EmployeesService(prisma);
+    service = new EmployeesService(prisma, {
+      client: { del: () => Promise.resolve(1) },
+    } as unknown as AuthRedis);
   });
   afterAll(async () => {
     await prisma?.$disconnect();
@@ -41,6 +45,52 @@ suite('employee provisioning on MySQL (WORKFORCE_TEST_DATABASE_URL)', () => {
       })
     ).id;
   });
+  it('filters eligible before paging, includes inactive ids and reads current names/departments in a batch', async () => {
+    const controller = new EmployeesController(prisma, service);
+    const active = await service.create({
+      ...body('active'),
+      joinDate: '2020-01-01',
+    });
+    const inactive = await service.create({
+      ...body('inactive'),
+      joinDate: '2020-01-01',
+    });
+    await service.status(inactive.employee.id, false);
+    const other = await prisma.department.create({
+      data: { code: 'OTHER', name: 'Transferred' },
+    });
+    await service.update(inactive.employee.id, {
+      fullName: 'Renamed inactive',
+      departmentId: other.id,
+    });
+    const eligible = await controller.eligible('1', '1', {
+      q: 'employee-active@',
+      departmentId,
+    });
+    expect(eligible.data.map((row) => row.employeeId)).toEqual([
+      active.employee.id,
+    ]);
+    expect(eligible.meta.total).toBe(1);
+    expect(
+      (await controller.eligible('1', '10', { q: inactive.employee.nik })).data,
+    ).toEqual([]);
+    expect(
+      await controller.ids({
+        q: inactive.employee.nik,
+        departmentId: other.id,
+      }),
+    ).toEqual([inactive.employee.id]);
+    expect(await controller.batch({ ids: [inactive.employee.id] })).toEqual([
+      {
+        employeeId: inactive.employee.id,
+        nik: inactive.employee.nik,
+        fullName: 'Renamed inactive',
+        department: 'Transferred',
+        status: 'INACTIVE',
+      },
+    ]);
+  });
+
   it('issues ten distinct MySQL-generated NIKs concurrently', async () => {
     const results = await Promise.all(
       Array.from({ length: 10 }, (_, n) => service.create(body(String(n)))),

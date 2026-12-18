@@ -8,8 +8,8 @@
 
 | State | Current value |
 | --- | --- |
-| Completed | Phase 1 except 1.4; Phase 2; Phase 3; shared UI system; 4.1 employee directory and lifecycle; 4.2 HR password reset with one-time credentials and immediate session revocation |
-| Next | 4.3 monitoring (expanded fixtures, today and history tabs, totals, filters, inactive history). 1.4 waits for the hosting decision |
+| Completed | Phase 1 except 1.4; Phase 2; Phase 3; shared UI system; 4.1 employee lifecycle; 4.2 password reset with revocation; 4.3 monitoring (today with whole-roster summary and filters before pagination, HR history including inactive employees, attendance detail, explicit outage state, synthetic 30-day seed) |
+| Next | 4.4 UX (mobile layouts, keyboard navigation, recovery states, rehearse both journeys with an HR-created account), then the Phase 4 exit (V02, V04, V09, V11). 1.4 waits for the hosting decision |
 | First demo | Employee signs in, takes a photo and HR sees the saved evidence |
 | Evidence | Phase 3 exit (V05–V08, V10): root gates pass; `pnpm test:db` (41 tests, real MySQL) and `pnpm test:e2e` (21 tests) each passed twice on one stack. Covered: one row per day, checkout before check-in, across midnight and twice rejected; ten concurrent check-ins or checkouts give one row, one evidence and one file; identical replays (also after midnight) return the original receipt; a changed photo or another owner gets 409; a commit that succeeded but reported failure keeps its photo and returns the receipt; failed writes and storage failures leave no row or file; HR sees the actual submission and both photos; history shows only the owner's rows. Camera recovery is covered with the fake device; a physical phone camera is not yet tested |
 | Open dependencies | Live MySQL and Redis providers, account limits, Vercel access and submission channel |
@@ -59,7 +59,7 @@
 
 - [x] **4.1 Employee CRUD.** Implement directory, departments, creation, update, logical deletion and reactivation through UI and API. Verify automatic NIK and transactional provisioning.
 - [x] **4.2 Account controls.** Add credential handoff, password reset and immediate revocation. Test restricted actions and target roles.
-- [ ] **4.3 Monitoring.** Expand fixtures. Finish daily and historical tabs with batch reads, totals, filters, pagination, inactive history and outage handling.
+- [x] **4.3 Monitoring.** Expand fixtures. Finish daily and historical tabs with batch reads, totals, filters, pagination, inactive history and outage handling.
 - [ ] **4.4 UX.** Complete mobile layouts, keyboard navigation and recovery states. Rehearse both journeys using an HR-created account.
 
 **Exit — V02, V04, V09, V11.** Both roles complete their journeys without using Swagger or manual database changes.

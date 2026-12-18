@@ -42,3 +42,5 @@ Expose minimal `/health` and assessment Swagger at `/docs` outside the prefix. R
 Login errors must not disclose whether the account exists. Never include stack traces, password hashes or internal network details.
 
 `POST /employees/:id/reset-password` returns 200 `{ employee, temporaryPassword }` once, revokes existing sessions immediately and requires a password change at next login. HR administrators cannot be reset (403 `FORBIDDEN`); inactive employees return 409 `EMPLOYEE_INACTIVE`.
+
+`GET /monitoring/today` takes `q`, `departmentId`, `status` (`BELUM_ABSEN`, `SEDANG_BEKERJA`, `SELESAI`), `page` and `limit`; filters apply before pagination. `GET /monitoring/summary` counts the whole filtered roster for the WIB business date. `GET /attendances` lists submitted records for all employees, including inactive ones, with current directory names; it takes `q`, `departmentId`, `status` (`SEDANG_BEKERJA`, `SELESAI`, `BELUM_LENGKAP`), `from`, `to`, `page` and `limit` (default the last 30 days, at most 366). When Attendance is unavailable these routes return 503 `UPSTREAM_UNAVAILABLE` or 504 `UPSTREAM_TIMEOUT`, never an empty result.

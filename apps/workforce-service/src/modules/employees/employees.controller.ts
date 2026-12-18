@@ -11,7 +11,8 @@ import {
   Query,
 } from '@nestjs/common';
 import type { EligibleEmployee, Paginated } from '@dexa/contracts';
-import { EmployeesService, nik } from './employees.service';
+import { isUUID } from 'class-validator';
+import { EmployeesService, nik, directoryWhere } from './employees.service';
 import { PrismaService } from '../../prisma.service';
 
 @Controller('internal/employees')
@@ -25,6 +26,7 @@ export class EmployeesController {
   async eligible(
     @Query('page') pageValue = '1',
     @Query('limit') limitValue = '10',
+    @Query() query: Record<string, unknown> = {},
   ): Promise<Paginated<EligibleEmployee>> {
     const page = Number(pageValue);
     const limit = Number(limitValue);
@@ -42,7 +44,11 @@ export class EmployeesController {
     const today = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Jakarta',
     }).format(new Date());
+    const filters = { ...query };
+    delete filters.page;
+    delete filters.limit;
     const where = {
+      ...directoryWhere(filters),
       status: 'ACTIVE' as const,
       joinDate: { lte: new Date(`${today}T00:00:00.000Z`) },
     };
@@ -66,6 +72,48 @@ export class EmployeesController {
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
   }
+  @Get('ids')
+  async ids(@Query() query: Record<string, unknown>) {
+    const rows = await this.prisma.employee.findMany({
+      where: directoryWhere(query),
+      select: { id: true },
+      orderBy: { employeeNumber: 'asc' },
+      // Must match the Attendance records employeeIds limit.
+      take: 1001,
+    });
+    if (rows.length > 1000)
+      throw new HttpException({ code: 'VALIDATION_FAILED' }, 400);
+    return rows.map((row) => row.id);
+  }
+
+  @Post('batch')
+  @HttpCode(200)
+  async batch(@Body() body: unknown) {
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      Array.isArray(body) ||
+      Object.keys(body).some((key) => key !== 'ids') ||
+      !('ids' in body) ||
+      !Array.isArray(body.ids) ||
+      // Must match Gateway directory batch size.
+      body.ids.length > 100 ||
+      !body.ids.every((id: unknown) => typeof id === 'string' && isUUID(id))
+    )
+      throw new HttpException({ code: 'VALIDATION_FAILED' }, 400);
+    const rows = await this.prisma.employee.findMany({
+      where: { id: { in: body.ids as string[] } },
+      include: { department: true },
+    });
+    return rows.map((row) => ({
+      employeeId: row.id,
+      nik: nik(row.employeeNumber),
+      fullName: row.fullName,
+      department: row.department.name,
+      status: row.status,
+    }));
+  }
+
   @Get() list(@Query() query: Record<string, unknown>) {
     return this.employees.list(query);
   }

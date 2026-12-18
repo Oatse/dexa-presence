@@ -5,7 +5,7 @@ import type {
   AttendanceHistoryItem,
   AttendanceHistoryResponse,
 } from '@dexa/contracts';
-import { CalendarSearch, Image as ImageIcon } from 'lucide-react';
+import { CalendarSearch } from 'lucide-react';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -19,6 +19,7 @@ import { Pagination } from '../../components/shared/Pagination';
 import { FormError } from '../../components/shared/FormError';
 import { ErrorState } from '../../components/shared/ErrorState';
 import { StatusBadge } from '../../components/shared/StatusBadge';
+import { EvidenceButtons } from '../../components/shared/EvidenceButtons';
 import { EvidenceViewer } from '../../components/shared/EvidenceViewer';
 import { attendanceDuration, wibTimeLabel, wibWorkDate } from './wib';
 
@@ -45,24 +46,6 @@ export function HistoryPage() {
     },
     refetchOnWindowFocus: 'always',
   });
-  const photo = (row: AttendanceHistoryItem, size: 'sm' | 'md') =>
-    row.evidence.length ? (
-      <div className="flex flex-wrap gap-2">
-        {row.evidence.map((type) => (
-          <Button
-            key={type}
-            variant="secondary"
-            size={size}
-            onClick={() => setSelected({ row, type })}
-          >
-            <ImageIcon size={15} aria-hidden="true" />
-            {type === 'CHECK_IN' ? 'Foto masuk' : 'Foto pulang'}
-          </Button>
-        ))}
-      </div>
-    ) : (
-      <span className="text-sm text-muted">Foto tidak tersedia.</span>
-    );
   function navigate(next: number) {
     setParams((previous) => {
       const updated = new URLSearchParams(previous);
@@ -176,7 +159,13 @@ export function HistoryPage() {
                     <td className="whitespace-nowrap tabular-nums text-secondary">
                       {attendanceDuration(row.durationSeconds)}
                     </td>
-                    <td>{photo(row, 'sm')}</td>
+                    <td>
+                      <EvidenceButtons
+                        evidence={row.evidence}
+                        size="sm"
+                        onSelect={(type) => setSelected({ row, type })}
+                      />
+                    </td>
                   </tr>
                 ))}
               </DataTable>
@@ -208,7 +197,10 @@ export function HistoryPage() {
                         </div>
                       ))}
                     </dl>
-                    {photo(row, 'md')}
+                    <EvidenceButtons
+                      evidence={row.evidence}
+                      onSelect={(type) => setSelected({ row, type })}
+                    />
                   </Card>
                 ))}
               </div>

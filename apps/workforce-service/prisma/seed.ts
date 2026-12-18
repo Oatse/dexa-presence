@@ -8,6 +8,8 @@ import {
   HR_ACCOUNT_ID,
   HR_DEPARTMENT_ID,
   HR_EMPLOYEE_ID,
+  MONITORING_EMPLOYEE_IDS,
+  MONITORING_DEPARTMENT_IDS,
 } from './fixture-ids';
 
 async function main() {
@@ -73,6 +75,88 @@ async function main() {
             mustChangePassword: false,
           },
           update: {},
+        });
+      });
+    }
+    const departments = [
+      'Sumber Daya Manusia',
+      'Teknologi Informasi',
+      'Keuangan',
+      'Operasional',
+      'Pemasaran',
+      'Layanan Pelanggan',
+      'Riset Produk',
+      'Logistik',
+    ];
+    for (const [index, name] of departments.entries()) {
+      const id = MONITORING_DEPARTMENT_IDS[index]!;
+      await prisma.department.upsert({
+        where: { id },
+        update: {},
+        create: { id, code: index === 0 ? 'HR' : `DEMO-${index}`, name },
+      });
+    }
+    const names = [
+      'Ayu Prameswari',
+      'Dimas Saputra',
+      'Citra Lestari',
+      'Fajar Nugroho',
+      'Nadia Permatasari',
+      'Rizky Maulana',
+      'Sari Wulandari',
+      'Arif Setiawan',
+      'Dewi Anggraini',
+      'Gilang Pratama',
+      'Intan Maharani',
+      'Joko Purnomo',
+      'Kartika Salsabila',
+      'Lukman Hakim',
+      'Maya Kusuma',
+      'Naufal Ramadhan',
+      'Olivia Safitri',
+      'Putra Wijaya',
+      'Ratna Pertiwi',
+      'Surya Kurniawan',
+      'Tiara Anindita',
+      'Umar Firmansyah',
+      'Vina Amelia',
+      'Wahyu Hidayat',
+      'Yuni Rahmawati',
+      'Zaki Darmawan',
+      'Anisa Melati',
+      'Bayu Wicaksono',
+      'Cahya Larasati',
+    ];
+    const passwordHash = await hash(employeePassword, {
+      algorithm: Algorithm.Argon2id,
+    });
+    for (const [index, id] of MONITORING_EMPLOYEE_IDS.entries()) {
+      await prisma.$transaction(async (tx) => {
+        await tx.employee.upsert({
+          where: { id },
+          update: {},
+          create: {
+            id,
+            fullName: names[index]!,
+            workEmail: `demo-${index + 1}@example.com`,
+            jobTitle: 'Staf Demo',
+            departmentId: MONITORING_DEPARTMENT_IDS[index % 8]!,
+            joinDate: new Date('2026-01-05T00:00:00.000Z'),
+            status: index < 24 ? 'ACTIVE' : 'INACTIVE',
+            deactivatedAt:
+              index < 24 ? null : new Date('2026-12-01T00:00:00.000Z'),
+          },
+        });
+        await tx.account.upsert({
+          where: { employeeId: id },
+          update: {},
+          create: {
+            id: `22000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+            employeeId: id,
+            passwordHash,
+            role: 'EMPLOYEE',
+            mustChangePassword: index === 0,
+          },
         });
       });
     }

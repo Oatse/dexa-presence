@@ -74,7 +74,7 @@ export function EmployeesPage() {
   });
   useEffect(() => {
     // The menu is position: fixed to escape the table's overflow, so it closes on scroll too.
-    function closeMenus(event: PointerEvent | KeyboardEvent | Event) {
+    function closeMenus(event: Event) {
       if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
       document
         .querySelectorAll<HTMLDetailsElement>(
@@ -100,6 +100,10 @@ export function EmployeesPage() {
       document.removeEventListener('keydown', closeMenus);
     };
   }, []);
+  function closeReset() {
+    setResetting(undefined);
+    setActionError(undefined);
+  }
   async function resetPassword(employee: Employee) {
     setPending(true);
     setActionError(undefined);
@@ -178,11 +182,20 @@ export function EmployeesPage() {
             menu.style.left = `${Math.max(8, rect.right - 192)}px`;
           }}
           onClick={(event) => {
-            if ((event.target as HTMLElement).closest('button'))
+            if (!(event.target as HTMLElement).closest('button')) return;
+            event.currentTarget.open = false;
+            // The dialog that opens next returns focus here, not to a hidden menu item.
+            event.currentTarget.querySelector('summary')?.focus();
+          }}
+          onBlur={(event) => {
+            // A menu left by Tab would cover the next row's controls.
+            if (!event.currentTarget.contains(event.relatedTarget))
               event.currentTarget.open = false;
           }}
         >
-          <summary className="flex min-h-10 cursor-pointer items-center rounded-lg border border-border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2">
+          <summary
+            className={`flex ${size === 'md' ? 'min-h-11' : 'min-h-10'} cursor-pointer items-center rounded-lg border border-border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2`}
+          >
             Lainnya
           </summary>
           <div className="fixed z-10 flex w-48 flex-col gap-1 rounded-lg border border-border bg-surface p-2 shadow-sm">
@@ -412,10 +425,7 @@ export function EmployeesPage() {
         <EmployeeDialog
           title={`Reset kata sandi ${resetting.fullName}?`}
           pending={pending}
-          onClose={() => {
-            setResetting(undefined);
-            setActionError(undefined);
-          }}
+          onClose={closeReset}
         >
           <p className="text-sm text-secondary">
             Sesi karyawan berakhir segera dan kata sandi sementara baru wajib
@@ -425,14 +435,7 @@ export function EmployeesPage() {
             <FormError message={actionError} />
           </div>
           <div className="mt-5 flex justify-end gap-2">
-            <Button
-              variant="secondary"
-              disabled={pending}
-              onClick={() => {
-                setResetting(undefined);
-                setActionError(undefined);
-              }}
-            >
+            <Button variant="secondary" disabled={pending} onClick={closeReset}>
               Batal
             </Button>
             <Button

@@ -441,6 +441,8 @@ it('confirms reset, posts once, keeps credentials on Escape and drops them on Se
     name: `Reset kata sandi ${employee.fullName}?`,
   });
   expect(mutation).not.toHaveBeenCalled();
+  // Focus moved to the menu summary, so the closing dialog hands it back there.
+  expect(document.activeElement?.textContent).toBe('Lainnya');
   await userEvent.click(within(confirm).getByRole('button', { name: 'Batal' }));
   expect(mutation).not.toHaveBeenCalled();
   await userEvent.click(

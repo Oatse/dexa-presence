@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import type { APIRequestContext } from '@playwright/test';
 import type {
   AttendanceToday,
+  AttendanceRecordsResponse,
+  AttendanceRecord,
+  MonitoringSummary,
   CheckInReceipt,
   MonitoringTodayResponse,
 } from '../../packages/contracts/src/index.js';
@@ -18,6 +21,7 @@ import {
   problem,
   hrPassword,
   sql,
+  attendanceSql,
 } from './support.js';
 
 const synthetic = readFileSync(
@@ -28,6 +32,9 @@ const fixtureIds = Array.from(
   (_, i) => `10000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
 );
 function removeRoster() {
+  attendanceSql(
+    `DELETE FROM attendances WHERE employee_id IN (${fixtureIds.map((id) => `'${id}'`).join(',')})`,
+  );
   sql(
     `DELETE FROM employees WHERE id IN (${fixtureIds.map((id) => `'${id}'`).join(',')})`,
   );
@@ -90,6 +97,14 @@ test('HR monitoring matches employee time and photos are restricted to owner or 
       body.data.find((row) => row.employeeId === hr.employeeId),
     ).toMatchObject({ status: 'BELUM_ABSEN', checkInAt: null, evidence: [] });
     for (const client of [request, hrRequest]) {
+      const detail = await client.get(
+        `/api/v1/attendances/${receipt.attendanceId}`,
+      );
+      expect(detail.status()).toBe(200);
+      expect(await detail.json()).toMatchObject({
+        attendanceId: receipt.attendanceId,
+        employee: { employeeId: employee.employeeId },
+      });
       const photo = await client.get(
         `/api/v1/attendances/${receipt.attendanceId}/evidences/check-in`,
       );
@@ -119,6 +134,18 @@ test('HR monitoring matches employee time and photos are restricted to owner or 
       await request.get('/api/v1/monitoring/today'),
       403,
       'FORBIDDEN',
+    );
+    for (const path of ['/api/v1/monitoring/summary', '/api/v1/attendances'])
+      await problem(await request.get(path), 403, 'FORBIDDEN');
+    await problem(
+      await request.get(`/api/v1/attendances/${hrReceipt.attendanceId}`, {
+        headers: {
+          'X-Actor-Role': 'HR_ADMIN',
+          'X-Actor-Employee-Id': hr.employeeId,
+        },
+      }),
+      404,
+      'NOT_FOUND',
     );
     await problem(
       await request.get(
@@ -181,4 +208,88 @@ test('eligible roster excludes inactive and future joiners before stable paginat
       status: 'BELUM_ABSEN',
       checkInAt: null,
     });
+});
+
+test('filtered summary reconciles with every roster page and history keeps deactivated employees with current names', async ({
+  request,
+}) => {
+  await actor(await login(request, 'hr@example.com', hrPassword));
+  const departmentId = sql(
+    "SELECT department_id FROM employees WHERE work_email = 'hr@example.com'",
+  );
+  for (const [index, id] of fixtureIds.slice(0, 11).entries()) {
+    sql(`INSERT INTO employees (id, full_name, work_email, department_id, job_title, join_date, status, created_at, updated_at)
+      VALUES ('${id}', 'Synthetic V09 ${index}', 'v09-${index}@example.com', '${departmentId}', 'Test', '2020-01-01', 'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`);
+  }
+  const today = "DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+07:00'))";
+  const recordId = '31000000-0000-4000-8000-000000000001';
+  attendanceSql(`INSERT INTO attendances (id, employee_id, work_date, check_in_at, check_out_at, created_at, updated_at)
+    VALUES ('${recordId}', '${fixtureIds[0]}', ${today}, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
+    ('31000000-0000-4000-8000-000000000002', '${fixtureIds[1]}', ${today}, UTC_TIMESTAMP(3), NULL, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`);
+  const filters = `q=Synthetic%20V09&departmentId=${departmentId}`;
+  const summaryResponse = await request.get(
+    `/api/v1/monitoring/summary?${filters}`,
+  );
+  expect(summaryResponse.status()).toBe(200);
+  const summary = (await summaryResponse.json()) as MonitoringSummary;
+  const rows: MonitoringTodayResponse['data'] = [];
+  for (let page = 1; page <= 4; page++) {
+    const response = await request.get(
+      `/api/v1/monitoring/today?${filters}&page=${page}&limit=3`,
+    );
+    expect(response.status()).toBe(200);
+    const result = (await response.json()) as MonitoringTodayResponse;
+    rows.push(...result.data);
+    expect(result.meta.total).toBe(11);
+  }
+  expect(summary).toEqual({
+    workDate: summary.workDate,
+    total: rows.length,
+    belumAbsen: rows.filter((row) => row.status === 'BELUM_ABSEN').length,
+    sedangBekerja: rows.filter((row) => row.status === 'SEDANG_BEKERJA').length,
+    selesai: rows.filter((row) => row.status === 'SELESAI').length,
+  });
+  expect(summary).toMatchObject({
+    total: 11,
+    belumAbsen: 9,
+    sedangBekerja: 1,
+    selesai: 1,
+  });
+  const finished = await request.get(
+    `/api/v1/monitoring/today?${filters}&status=SELESAI&limit=1`,
+  );
+  expect(finished.status()).toBe(200);
+  expect(await finished.json()).toMatchObject({
+    data: [{ attendanceId: recordId }],
+    meta: { total: 1 },
+  });
+
+  sql(
+    `UPDATE employees SET status = 'INACTIVE', full_name = 'Synthetic V09 Renamed' WHERE id = '${fixtureIds[0]}'`,
+  );
+  const historyResponse = await request.get(
+    `/api/v1/attendances?q=Synthetic%20V09%20Renamed&departmentId=${departmentId}`,
+  );
+  expect(historyResponse.status()).toBe(200);
+  const history = (await historyResponse.json()) as AttendanceRecordsResponse;
+  expect(history.meta.total).toBe(1);
+  expect(history.data[0]).toMatchObject({
+    attendanceId: recordId,
+    employee: {
+      employeeId: fixtureIds[0],
+      fullName: 'Synthetic V09 Renamed',
+      status: 'INACTIVE',
+    },
+  });
+  const detailResponse = await request.get(`/api/v1/attendances/${recordId}`);
+  expect(detailResponse.status()).toBe(200);
+  const detail = (await detailResponse.json()) as AttendanceRecord;
+  expect(detail).toEqual(history.data[0]);
+  expect(
+    (
+      (await (
+        await request.get(`/api/v1/monitoring/summary?${filters}`)
+      ).json()) as MonitoringSummary
+    ).total,
+  ).toBe(10);
 });
