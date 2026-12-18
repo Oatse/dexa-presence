@@ -1,0 +1,25 @@
+import { ApiError } from './api';
+
+export function errorMessage(error: unknown): string {
+  if (!(error instanceof ApiError))
+    return 'Tidak dapat terhubung. Periksa koneksi Anda dan coba lagi.';
+  const messages: Record<string, string> = {
+    INVALID_CREDENTIALS: 'NIK/email atau kata sandi salah.',
+    UNAUTHENTICATED: 'Sesi Anda telah berakhir. Silakan masuk kembali.',
+    PASSWORD_CHANGE_REQUIRED: 'Ubah kata sandi Anda untuk melanjutkan.',
+    CSRF_REJECTED:
+      'Sesi keamanan tidak sesuai. Muat ulang halaman dan coba lagi.',
+    RATE_LIMITED: `Terlalu banyak percobaan. Coba lagi dalam ${Math.max(1, Math.ceil((error.retryAfter ?? 60) / 60))} menit.`,
+    VALIDATION_FAILED: 'Periksa kembali data yang Anda masukkan.',
+    WEAK_PASSWORD:
+      'Kata sandi baru minimal 8 karakter dan harus berbeda dari kata sandi lama.',
+    NOT_FOUND: 'Data yang Anda cari tidak ditemukan.',
+    UPSTREAM_UNAVAILABLE:
+      'Layanan sedang tidak tersedia. Coba lagi sebentar lagi.',
+    UPSTREAM_TIMEOUT: 'Layanan sedang tidak tersedia. Coba lagi sebentar lagi.',
+  };
+  return (
+    messages[error.code] ??
+    `Terjadi kesalahan. Kode referensi: ${error.requestId}`
+  );
+}

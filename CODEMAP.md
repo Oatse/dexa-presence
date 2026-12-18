@@ -6,9 +6,10 @@
 
 | Planned path | Owns | Work steps |
 | --- | --- | --- |
-| `apps/web/src/app`, `routes`, `layouts` | Providers, session-aware navigation and layout | 2.3 |
-| `apps/web/src/components/{ui,shared}` | Primitive styling, table, accessible dialog and feedback | 2.3, 4.4 |
-| `apps/web/src/features/{auth,profile,employees}` | Login, account and employee screens | 2.3, 4.1–4.2 |
+| `apps/web/src/{app,layouts}` | Providers, router and guards, AppShell with role navigation (built) | 2.3 |
+| `apps/web/src/components/{ui,shared}` | Primitives, form error, error state, password field (built); table and dialog next | 2.3, 4.4 |
+| `apps/web/src/features/{auth,profile}`, `src/lib` | Login, forced change, profile, logout, API client and error copy (built) | 2.3 |
+| `apps/web/src/features/employees` | Employee directory screens | 4.1–4.2 |
 | `apps/web/src/features/{attendance,monitoring}` | Camera, history, evidence viewer and HR tabs | 3.2–3.4, 4.3 |
 | `apps/api-gateway/src/{common,clients,modules}` | Config, problem filter, logging, internal HTTP client, `/health` (built); controllers, guards and OpenAPI next | 1.3 |
 | `apps/{workforce,attendance}-service/src/common` | Env config, internal token guard, request-ID logging | 1.3 |

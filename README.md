@@ -36,6 +36,8 @@ pnpm db:migrate   # rerun migrations and the create-only seed (also runs on stac
 pnpm stack:down
 ```
 
+Frontend dev server with hot reload: `pnpm --filter web dev` (http://localhost:5173, proxies `/api` to the gateway).
+
 Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`. Gateway health: `curl 127.0.0.1:3000/health`. Seeded accounts: `hr@example.com` (HR) and `budi@example.com`, passwords in `.env.example`.
 
 Start at [Phase 1](PLAN.md#phase-1) or [resume the current step](PLAN.md#handoff). The [first working demo](PLAN.md#phase-3) uses two seeded accounts. Add setup instructions, demo links and test commands here as they are verified.
