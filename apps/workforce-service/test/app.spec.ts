@@ -10,6 +10,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { requireEnv } from '../src/common/config';
 import { logging } from '../src/common/logging';
+import { AuthRedis } from '../src/modules/auth/auth.redis';
 import { PrismaService } from '../src/prisma.service';
 
 @Controller('probe')
@@ -42,6 +43,8 @@ describe('workforce internal boundary', () => {
     const module = await Test.createTestingModule({
       imports: [AppModule.register(), ProbeModule],
     })
+      .overrideProvider(AuthRedis)
+      .useValue({})
       .overrideProvider(PrismaService)
       .useValue({ $queryRaw: query })
       .compile();

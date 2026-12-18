@@ -1,0 +1,11 @@
+{
+  "name": "@dexa/contracts",
+  "private": true,
+  "version": "0.0.0",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts"
+    }
+  }
+}

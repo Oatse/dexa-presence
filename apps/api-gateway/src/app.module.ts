@@ -1,5 +1,9 @@
 import { HttpModule } from '@nestjs/axios';
 import { DynamicModule, Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { AuthController } from './modules/auth/auth.controller';
+import { SessionGuard } from './common/session.guard';
+import { RateLimitGuard } from './common/rate-limit.guard';
 import { TerminusModule } from '@nestjs/terminus';
 import { LoggerModule } from 'nestjs-pino';
 import { InternalClient } from './clients/internal.client';
@@ -19,11 +23,13 @@ export class AppModule {
         TerminusModule.forRoot({ logger: false }),
         LoggerModule.forRoot(logging),
       ],
-      controllers: [HealthController],
+      controllers: [HealthController, AuthController],
       providers: [
         { provide: GATEWAY_CONFIG, useValue: config },
         InternalClient,
         RedisHealth,
+        { provide: APP_GUARD, useClass: RateLimitGuard },
+        { provide: APP_GUARD, useClass: SessionGuard },
       ],
       exports: [InternalClient],
     };

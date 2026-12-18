@@ -8,10 +8,10 @@
 
 | State | Current value |
 | --- | --- |
-| Completed | Phase 1 except 1.4; 2.1 Workforce schema, migration and create-only seed run by `workforce-migrate` before the service starts |
-| Next | 2.2 Authentication through Gateway. 1.4 waits for the hosting decision |
+| Completed | Phase 1 except 1.4; 2.1 Workforce persistence; 2.2 authentication through Gateway (sessions, CSRF, rate limits, lockout, forced change) |
+| Next | 2.3 Web shell: tokens, API client, role navigation, login, forced change, profile and logout. 1.4 waits for the hosting decision |
 | First demo | Employee signs in, takes a photo and HR sees the saved evidence |
-| Evidence | Root gates pass, 18 Jest tests. Stack: NIKs 1 and 2, Argon2id hashes, seed rerun keeps manual edits, duplicate email rejected, MySQL stopped gives `/health` 503 naming workforce |
+| Evidence | Root gates pass, 47 Jest tests. Stack via nginx: login by NIK and email, identical failure codes, cookie HttpOnly SameSite=Lax 12 h, Origin and CSRF rejections, password change revokes every old session, logout, deactivation 401, unknown-identifier lockout 429 |
 | Open dependencies | Live MySQL and Redis providers, account limits, Vercel access and submission channel |
 
 ## How to use this plan
@@ -36,7 +36,7 @@
 **Get both roles signed in**
 
 - [x] **2.1 Persistence.** Add Workforce migrations. Seed one department, one HR administrator and one employee eligible to check in. Make seeding repeatable.
-- [ ] **2.2 Authentication.** Implement session creation, password change, logout, CSRF, rate limits and account status checks. Exercise the flow through Gateway.
+- [x] **2.2 Authentication.** Implement session creation, password change, logout, CSRF, rate limits and account status checks. Exercise the flow through Gateway.
 - [ ] **2.3 Shell.** Establish design tokens, shared API client, role navigation and feedback states. Connect login, forced password change, profile and logout.
 - [ ] **2.4 Contract.** Publish initial Swagger examples and add an authentication test with real MySQL and Redis.
 

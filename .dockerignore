@@ -13,3 +13,5 @@ apps/*/src/generated/**
 !apps/web/vite.config.ts
 !apps/web/public/**
 !infrastructure/nginx/default.conf
+!packages/contracts/package.json
+!packages/contracts/src/**

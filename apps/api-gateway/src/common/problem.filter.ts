@@ -30,7 +30,7 @@ export class ProblemFilter implements ExceptionFilter {
       return;
     }
     const title = STATUS_CODES[status] ?? 'Internal Server Error';
-    const code =
+    const fallbackCode =
       status === 504
         ? 'UPSTREAM_TIMEOUT'
         : status === 503
@@ -40,6 +40,31 @@ export class ProblemFilter implements ExceptionFilter {
             : status >= 500
               ? 'INTERNAL_ERROR'
               : title.toUpperCase().replaceAll(' ', '_');
+    const allowed = [
+      'INVALID_CREDENTIALS',
+      'UNAUTHENTICATED',
+      'PASSWORD_CHANGE_REQUIRED',
+      'CSRF_REJECTED',
+      'RATE_LIMITED',
+      'VALIDATION_FAILED',
+      'WEAK_PASSWORD',
+    ];
+    const code =
+      body &&
+      typeof body === 'object' &&
+      'code' in body &&
+      typeof body.code === 'string' &&
+      allowed.includes(body.code)
+        ? body.code
+        : fallbackCode;
+    if (
+      status === 429 &&
+      body &&
+      typeof body === 'object' &&
+      'retryAfter' in body &&
+      typeof body.retryAfter === 'number'
+    )
+      res.setHeader('Retry-After', String(body.retryAfter));
     res.status(status).type('application/problem+json').json({
       type: 'about:blank',
       title,

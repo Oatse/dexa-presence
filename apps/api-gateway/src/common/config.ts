@@ -17,6 +17,10 @@ export function gatewayConfig() {
   }
   return {
     timeout,
+    appOrigins: requireEnv('APP_ORIGINS')
+      .split(',')
+      .map((origin) => origin.trim()),
+    cookieSecure: process.env.COOKIE_SECURE === 'true',
     redisUrl: requireEnv('REDIS_URL'),
     workforce: {
       url: workforceUrl,

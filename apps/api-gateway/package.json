@@ -10,12 +10,15 @@
     "test": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config ../../jest.config.cjs --rootDir . --runInBand"
   },
   "dependencies": {
+    "@dexa/contracts": "workspace:*",
     "@nestjs/axios": "12.0.2",
     "@nestjs/common": "12.7.2",
     "@nestjs/core": "12.7.2",
     "@nestjs/platform-express": "12.7.2",
     "@nestjs/terminus": "12.2.1",
     "axios": "1.22.0",
+    "class-transformer": "0.5.1",
+    "class-validator": "0.15.1",
     "helmet": "9.0.0",
     "ioredis": "6.2.0",
     "nestjs-pino": "5.3.2",

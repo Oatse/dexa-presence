@@ -17,6 +17,17 @@ export class RedisHealth implements OnModuleDestroy {
     this.redis.on('error', () => undefined);
   }
 
+  async hit(key: string): Promise<{ count: number; ttl: number }> {
+    const result = (await this.redis.eval(
+      `local n = redis.call('INCR', KEYS[1])
+       if n == 1 then redis.call('EXPIRE', KEYS[1], 60) end
+       return {n, redis.call('TTL', KEYS[1])}`,
+      1,
+      key,
+    )) as [number, number];
+    return { count: result[0], ttl: result[1] };
+  }
+
   async ping() {
     if ((await this.redis.ping()) !== 'PONG')
       throw new Error('Redis unavailable');

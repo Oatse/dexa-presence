@@ -12,13 +12,15 @@
 | `apps/web/src/features/{attendance,monitoring}` | Camera, history, evidence viewer and HR tabs | 3.2–3.4, 4.3 |
 | `apps/api-gateway/src/{common,clients,modules}` | Config, problem filter, logging, internal HTTP client, `/health` (built); controllers, guards and OpenAPI next | 1.3 |
 | `apps/{workforce,attendance}-service/src/common` | Env config, internal token guard, request-ID logging | 1.3 |
-| `apps/workforce-service/src/modules/{auth,accounts}` | Credentials, sessions and revocation | 2.2, 4.2 |
+| `apps/workforce-service/src/modules/auth` | Login, session resolve, password change, lockout (built) | 2.2 |
+| `apps/workforce-service/src/modules/accounts` | HR reset and revocation | 4.2 |
+| `apps/api-gateway/src/common/{session,rate-limit}.guard.ts`, `src/modules/auth` | Cookie, CSRF, request limits, public auth routes (built) | 2.2 |
+| `packages/contracts` | Types-only auth shapes shared by Gateway and Workforce (built) | 2.2 |
 | `apps/workforce-service/src/modules/{employees,departments}` | Directory, lifecycle and provisioning transaction | 2.1, 4.1 |
 | `apps/attendance-service/src/modules/attendance` | Check-in/out, date rules, replay and reporting queries | 3.1 |
 | `apps/attendance-service/src/modules/{evidence,storage,retention}` | Media processing, private file adapters and expiry | 3.2, 6.2 |
 | `apps/workforce-service/{prisma,prisma.config.ts}`, `src/prisma.service.ts` | Workforce schema, migrations, create-only seed, fixture IDs (built) | 2.1 |
 | `apps/attendance-service/prisma` | Attendance schema, migrations and seed | 3.1 |
-| `packages/contracts` | Transport types, created with the first shared type | 1.3 |
 | `tsconfig.base.json`, `eslint.config.js`, `.prettierrc` | Shared tooling at the root, no config packages | 1.1 |
 | `compose.yaml`, `Dockerfile` (targets `service`, `web`), `infrastructure/{mysql,nginx}` | Local services, database grants, `/api` proxy, networking and volumes | 1.2 |
 | `apps/*/test`, colocated unit specs, `tests/e2e` | Service integration, unit and browser checks | 1–5 |

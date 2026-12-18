@@ -1,4 +1,4 @@
-import { Controller, Get, Req } from '@nestjs/common';
+import { Controller, Get, Req, SetMetadata } from '@nestjs/common';
 import {
   HealthCheck,
   HealthCheckService,
@@ -18,6 +18,7 @@ export class HealthController {
   ) {}
 
   @Get()
+  @SetMetadata('auth:public', true)
   @HealthCheck()
   check(@Req() req: Request & { id: string }) {
     return this.health.check([

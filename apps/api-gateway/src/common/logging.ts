@@ -10,6 +10,7 @@ export const logging: Params = {
     },
     redact: [
       'req.headers.cookie',
+      'req.headers["x-csrf-token"]',
       'req.headers.authorization',
       'req.headers["x-internal-token"]',
       'res.headers["set-cookie"]',

@@ -47,11 +47,26 @@ describe('gateway HTTP boundary', () => {
   let delay = 0;
   let logs = '';
   const redis = {
+    hit: () => Promise.resolve({ count: 1, ttl: 60 }),
     ping: jest.fn<Promise<void>, []>().mockResolvedValue(undefined),
   };
   const timeout = 120;
   async function stub(service: string) {
     const server = createServer((req, res) => {
+      if (req.url === '/internal/auth/resolve') {
+        res.setHeader('Content-Type', 'application/json');
+        res.end(
+          JSON.stringify({
+            employeeId: 'test',
+            nik: 'EMP-000002',
+            fullName: 'Synthetic',
+            role: 'EMPLOYEE',
+            mustChangePassword: false,
+            csrfToken: 'test',
+          }),
+        );
+        return;
+      }
       headers.push(req.headers);
       const send = () => {
         res.setHeader('Content-Type', 'application/json');
@@ -82,6 +97,7 @@ describe('gateway HTTP boundary', () => {
       'fictional-workforce-internal-secret-123456';
     process.env.ATTENDANCE_INTERNAL_SECRET =
       'fictional-attendance-internal-secret-123456';
+    process.env.APP_ORIGINS = 'http://127.0.0.1:8080';
     process.env.REDIS_URL = 'redis://127.0.0.1:1';
     process.env.UPSTREAM_TIMEOUT_MS = String(timeout);
     logging.pinoHttp = [
@@ -198,6 +214,7 @@ describe('gateway HTTP boundary', () => {
     const start = Date.now();
     const response = await request(app.getHttpServer())
       .get('/api/v1/probe')
+      .set('Cookie', `dp_session=${'a'.repeat(43)}`)
       .set('X-Request-Id', randomUUID())
       .expect(504);
     expect(Date.now() - start).toBeLessThan(timeout + 800);
@@ -232,6 +249,7 @@ describe('gateway HTTP boundary', () => {
     });
     const error = await request(app.getHttpServer())
       .get('/api/v1/probe/error')
+      .set('Cookie', `dp_session=${'a'.repeat(43)}`)
       .expect(500);
     expect(error.body as Problem).toMatchObject({
       code: 'INTERNAL_ERROR',
@@ -259,6 +277,7 @@ describe('gateway HTTP boundary', () => {
     });
     const response = await request(app.getHttpServer())
       .get('/api/v1/probe')
+      .set('Cookie', `dp_session=${'a'.repeat(43)}`)
       .expect(503);
     expect(response.body as Problem).toMatchObject({
       code: 'UPSTREAM_UNAVAILABLE',

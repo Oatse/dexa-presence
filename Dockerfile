@@ -6,9 +6,11 @@ COPY apps/api-gateway/package.json apps/api-gateway/package.json
 COPY apps/workforce-service/package.json apps/workforce-service/package.json
 COPY apps/attendance-service/package.json apps/attendance-service/package.json
 COPY apps/web/package.json apps/web/package.json
+COPY packages/contracts/package.json packages/contracts/package.json
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.base.json ./
 COPY apps/ apps/
+COPY packages/ packages/
 RUN pnpm build
 
 FROM build AS service-deploy

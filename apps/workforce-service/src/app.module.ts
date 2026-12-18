@@ -5,6 +5,9 @@ import { requireEnv } from './common/config';
 import { InternalTokenGuard } from './common/internal-token.guard';
 import { logging } from './common/logging';
 import { HealthController } from './modules/health.controller';
+import { AuthController } from './modules/auth/auth.controller';
+import { AuthService } from './modules/auth/auth.service';
+import { AuthRedis } from './modules/auth/auth.redis';
 import { PrismaService } from './prisma.service';
 
 @Module({})
@@ -13,9 +16,11 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [LoggerModule.forRoot(logging)],
-      controllers: [HealthController],
+      controllers: [HealthController, AuthController],
       providers: [
         PrismaService,
+        AuthService,
+        AuthRedis,
         {
           provide: 'INTERNAL_SECRET',
           useValue: requireEnv('WORKFORCE_INTERNAL_SECRET'),
