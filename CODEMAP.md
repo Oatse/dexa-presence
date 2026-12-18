@@ -18,7 +18,7 @@
 | `apps/{workforce-service,attendance-service}/prisma` | Separate schema, migrations and seed per service | 2.1, 3.1 |
 | `packages/contracts` | Transport types, created with the first shared type | 1.3 |
 | `tsconfig.base.json`, `eslint.config.js`, `.prettierrc` | Shared tooling at the root, no config packages | 1.1 |
-| `compose.yaml`, `infrastructure/mysql`, app Dockerfiles | Local services, database grants, networking and volumes | 1.2 |
+| `compose.yaml`, `Dockerfile` (targets `service`, `web`), `infrastructure/{mysql,nginx}` | Local services, database grants, `/api` proxy, networking and volumes | 1.2 |
 | `apps/*/test`, colocated unit specs, `tests/e2e` | Service integration, unit and browser checks | 1–5 |
 | `.github/workflows/ci.yml` | Reproducible checks | 1.3, 5.1 |
 

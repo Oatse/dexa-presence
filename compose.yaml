@@ -1,0 +1,126 @@
+services:
+  mysql:
+    image: mysql:8.4.13
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?}
+      WORKFORCE_DB_USER: ${WORKFORCE_DB_USER:?}
+      WORKFORCE_DB_PASSWORD: ${WORKFORCE_DB_PASSWORD:?}
+      ATTENDANCE_DB_USER: ${ATTENDANCE_DB_USER:?}
+      ATTENDANCE_DB_PASSWORD: ${ATTENDANCE_DB_PASSWORD:?}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./infrastructure/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$WORKFORCE_DB_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -u"$$WORKFORCE_DB_USER" workforce_db -e 'SELECT 1' &&
+          MYSQL_PWD="$$ATTENDANCE_DB_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -u"$$ATTENDANCE_DB_USER" attendance_db -e 'SELECT 1'
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  redis:
+    image: redis:8.10.3-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+    command:
+      - sh
+      - -c
+      - exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG',
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  workforce-service:
+    build:
+      context: .
+      target: service
+      args:
+        APP: workforce-service
+    environment:
+      PORT: '3001'
+      DATABASE_URL: mysql://${WORKFORCE_DB_USER:?}:${WORKFORCE_DB_PASSWORD:?}@mysql:3306/workforce_db
+      REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # shortcut: treats the 404 on / as alive; switch to GET /health once 1.3 adds it.
+    healthcheck: &service-healthcheck
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:' + process.env.PORT).then(r => process.exit(r.status === 404 ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  attendance-service:
+    build:
+      context: .
+      target: service
+      args:
+        APP: attendance-service
+    environment:
+      PORT: '3002'
+      DATABASE_URL: mysql://${ATTENDANCE_DB_USER:?}:${ATTENDANCE_DB_PASSWORD:?}@mysql:3306/attendance_db
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - photos:/var/lib/dexa/photos
+    healthcheck: *service-healthcheck
+
+  api-gateway:
+    build:
+      context: .
+      target: service
+      args:
+        APP: api-gateway
+    environment:
+      PORT: '3000'
+      REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
+    ports:
+      - '127.0.0.1:3000:3000'
+    depends_on:
+      redis:
+        condition: service_healthy
+      workforce-service:
+        condition: service_healthy
+      attendance-service:
+        condition: service_healthy
+    healthcheck: *service-healthcheck
+
+  web:
+    build:
+      context: .
+      target: web
+    ports:
+      - '127.0.0.1:8080:80'
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1/']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  mysql-data:
+  redis-data:
+  photos:

@@ -9,6 +9,8 @@
   "scripts": {
     "build": "pnpm -r build",
     "dev": "pnpm -r --parallel dev",
+    "stack:up": "docker compose up -d --build --wait",
+    "stack:down": "docker compose down",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",
     "format": "prettier --write .",

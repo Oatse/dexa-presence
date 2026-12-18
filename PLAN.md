@@ -8,10 +8,10 @@
 
 | State | Current value |
 | --- | --- |
-| Completed | 1.1 workspace: Node 26, pnpm 12.29, TypeScript 6.0, four apps build and boot |
-| Next | 1.2 Compose with two MySQL databases, Redis, private volume and readiness checks |
+| Completed | 1.1 workspace; 1.2 Compose stack with isolated MySQL users, Redis with auth and AOF, private photo volume |
+| Next | 1.3 Gateway route to each service, internal secrets, request ID, bounded timeouts, `/health`, CI |
 | First demo | Employee signs in, takes a photo and HR sees the saved evidence |
-| Evidence | `pnpm typecheck`, `lint`, `format:check`, `build` pass; services answer on 3000–3002, web on 5173 |
+| Evidence | Root gates pass. `pnpm stack:up` on empty volumes: all healthy, cross-database access denied, MySQL and Redis data survive restart, 3.5 MB upload passes nginx, internal ports closed |
 | Open dependencies | Live MySQL and Redis providers, account limits, Vercel access and submission channel |
 
 ## How to use this plan
@@ -25,7 +25,7 @@
 **Boot a working stack**
 
 - [x] **1.1 Workspace.** Inventory Node, pnpm, Docker and Git. Choose compatible versions, pin the toolchain and create the four [app boundaries](CODEMAP.md). Set strict TS, lint, format and shared scripts.
-- [ ] **1.2 Infrastructure.** Configure Compose, example environment, two MySQL databases and restricted users, Redis and a persistent private volume. Add readiness checks.
+- [x] **1.2 Infrastructure.** Configure Compose, example environment, two MySQL databases and restricted users, Redis and a persistent private volume. Add readiness checks.
 - [ ] **1.3 First request.** Route one gateway call to each service. Enforce internal credentials, propagate a request ID and return bounded timeout errors. Start CI with lint, types and builds.
 - [ ] **1.4 Feasibility.** Check [live deployment constraints](docs/architecture.md#live-demo) against actual account limits. Record unverified items in Handoff. Prepare a local route for each external dependency.
 

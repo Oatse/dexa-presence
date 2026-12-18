@@ -2,7 +2,7 @@
 
 A WFH attendance prototype for the Dexa Group full-stack assessment. Employees record attendance with camera photos. HR manages employee records and reviews submissions in a read-only view.
 
-**Planning stage.** This workspace contains the implementation brief. There is no runnable application, deployment or verified test result yet.
+**Early build.** The local stack runs, but no product features exist yet. There is no deployment.
 
 ## Start here
 
@@ -23,5 +23,16 @@ A WFH attendance prototype for the Dexa Group full-stack assessment. Employees r
 1. Create an employee as HR, then sign in with the issued credentials.
 2. Change the temporary password and complete a photo check-in and check-out.
 3. Find both photos in HR monitoring, deactivate the account and confirm that its history remains.
+
+## Run locally
+
+Requires Node 26, pnpm 12.29 and Docker Compose.
+
+```sh
+pnpm install
+cp .env.example .env
+pnpm stack:up     # web on http://127.0.0.1:8080, gateway on http://127.0.0.1:3000
+pnpm stack:down
+```
 
 Start at [Phase 1](PLAN.md#phase-1) or [resume the current step](PLAN.md#handoff). The [first working demo](PLAN.md#phase-3) uses two seeded accounts. Add setup instructions, demo links and test commands here as they are verified.
