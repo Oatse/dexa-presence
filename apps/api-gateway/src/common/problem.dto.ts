@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiResponse, getSchemaPath } from '@nestjs/swagger';
 
 export class ProblemDto {
   @ApiProperty({ example: 'about:blank' })
@@ -19,3 +19,14 @@ export class ProblemDto {
   @ApiProperty({ example: '00000000-0000-4000-8000-000000000003' })
   requestId!: string;
 }
+
+export const problem = (status: number, description: string) =>
+  ApiResponse({
+    status,
+    description,
+    content: {
+      'application/problem+json': {
+        schema: { $ref: getSchemaPath(ProblemDto) },
+      },
+    },
+  });

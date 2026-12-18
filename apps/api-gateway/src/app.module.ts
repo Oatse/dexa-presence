@@ -1,6 +1,7 @@
 import { HttpModule } from '@nestjs/axios';
 import { DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { MonitoringController } from './modules/monitoring/monitoring.controller';
 import { AttendanceController } from './modules/attendance/attendance.controller';
 import { AuthController } from './modules/auth/auth.controller';
 import { SessionGuard } from './common/session.guard';
@@ -24,7 +25,12 @@ export class AppModule {
         TerminusModule.forRoot({ logger: false }),
         LoggerModule.forRoot(logging),
       ],
-      controllers: [HealthController, AuthController, AttendanceController],
+      controllers: [
+        HealthController,
+        AuthController,
+        AttendanceController,
+        MonitoringController,
+      ],
       providers: [
         { provide: GATEWAY_CONFIG, useValue: config },
         InternalClient,

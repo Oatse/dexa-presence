@@ -5,8 +5,17 @@ import {
   Get,
   Headers,
   Post,
+  Param,
+  Res,
+  HttpCode,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { AttendanceService } from './attendance.service';
+
+const isUUID = (value: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value,
+  );
 
 // Behind InternalTokenGuard: the Gateway is the only caller and sets the actor from the session.
 function required(value: string | undefined) {
@@ -21,6 +30,43 @@ export class AttendanceController {
   @Get('today')
   today(@Headers('x-actor-employee-id') actor?: string) {
     return this.attendance.today(required(actor));
+  }
+
+  @Post('today/batch')
+  @HttpCode(200)
+  batch(@Body() body: unknown) {
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      !('employeeIds' in body) ||
+      !Array.isArray(body.employeeIds) ||
+      body.employeeIds.length > 100 ||
+      !body.employeeIds.every(
+        (id: unknown) => typeof id === 'string' && isUUID(id),
+      )
+    )
+      throw new BadRequestException({ code: 'VALIDATION_FAILED' });
+    return this.attendance.todayBatch(body.employeeIds as string[]);
+  }
+
+  @Get(':id/evidences/:type')
+  async evidence(
+    @Param('id') id: string,
+    @Param('type') type: string,
+    @Headers('x-actor-employee-id') actor: string,
+    @Headers('x-actor-role') role: string,
+    @Res() res: Response,
+  ) {
+    if (!isUUID(id) || (type !== 'CHECK_IN' && type !== 'CHECK_OUT'))
+      throw new BadRequestException({ code: 'VALIDATION_FAILED' });
+    const bytes = await this.attendance.evidence(id, type, actor, role);
+    res
+      .set({
+        'Content-Type': 'image/jpeg',
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+      })
+      .send(bytes);
   }
 
   @Post('check-in')

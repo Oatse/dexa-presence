@@ -17,8 +17,9 @@ import { firstValueFrom } from 'rxjs';
 import { GATEWAY_CONFIG, GatewayConfig } from '../common/config';
 
 // Attendance problems the browser may see; anything else becomes a generic upstream error.
-const attendanceProblems: Record<number, string[]> = {
+export const attendanceProblems: Record<number, string[]> = {
   400: ['VALIDATION_FAILED'],
+  404: ['NOT_FOUND'],
   409: ['ALREADY_CHECKED_IN', 'IDEMPOTENCY_CONFLICT'],
   413: ['IMAGE_TOO_LARGE'],
   415: ['UNSUPPORTED_IMAGE'],
@@ -79,7 +80,8 @@ export class InternalClient {
     request: {
       method: 'GET' | 'POST';
       path: string;
-      data?: Buffer;
+      data?: Buffer | { employeeIds: string[] };
+      responseType?: 'arraybuffer';
       headers?: Record<string, string>;
     },
     actorId: string,
@@ -91,12 +93,29 @@ export class InternalClient {
         method: request.method,
         url: `/internal/attendances${request.path}`,
         data: request.data,
+        responseType: request.responseType,
         headers: { ...request.headers, 'X-Actor-Employee-Id': actorId },
       },
       requestId,
       (status, _data, code) => {
         if (status && attendanceProblems[status]?.includes(code))
           return new HttpException({ code }, status);
+      },
+    );
+  }
+
+  eligible<T>(page: string, limit: string, requestId: string): Promise<T> {
+    return this.call<T>(
+      'workforce',
+      {
+        method: 'GET',
+        url: '/internal/employees/eligible',
+        params: { page, limit },
+      },
+      requestId,
+      (status, _data, code) => {
+        if (status === 400 && code === 'VALIDATION_FAILED')
+          return new HttpException({ code }, 400);
       },
     );
   }
@@ -157,7 +176,14 @@ export class InternalClient {
           if (!connected) throw new ServiceUnavailableException();
           throw new GatewayTimeoutException();
         }
-        const data: unknown = error.response?.data;
+        let data: unknown = error.response?.data;
+        if (Buffer.isBuffer(data)) {
+          try {
+            data = JSON.parse(data.toString()) as unknown;
+          } catch {
+            data = undefined;
+          }
+        }
         const code =
           data && typeof data === 'object' && 'code' in data
             ? String(data.code)

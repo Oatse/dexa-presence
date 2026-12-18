@@ -1,4 +1,4 @@
-import { unlink, writeFile } from 'node:fs/promises';
+import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Injectable } from '@nestjs/common';
 import { requireEnv } from '../../common/config';
@@ -17,6 +17,10 @@ export class LocalPhotoStore {
         await this.remove(key);
       throw error;
     }
+  }
+
+  read(key: string) {
+    return readFile(this.path(key));
   }
 
   async remove(key: string) {

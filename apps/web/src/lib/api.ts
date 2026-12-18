@@ -48,6 +48,25 @@ export async function api<T>(
         : JSON.stringify(options.body),
     signal: options.signal,
   });
+  await checkResponse(response, path);
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+export async function apiBlob(
+  path: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const response = await fetch(`/api/v1${path}`, {
+    credentials: 'same-origin',
+    headers: { Accept: 'image/jpeg' },
+    signal,
+  });
+  await checkResponse(response, path);
+  return response.blob();
+}
+
+async function checkResponse(response: Response, path: string) {
   if (!response.ok) {
     const problem: unknown = await response.json().catch(() => null);
     const fields =
@@ -82,6 +101,4 @@ export async function api<T>(
       Number.isFinite(seconds) ? seconds : undefined,
     );
   }
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
 }

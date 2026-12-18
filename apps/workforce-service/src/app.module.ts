@@ -5,6 +5,7 @@ import { requireEnv } from './common/config';
 import { InternalTokenGuard } from './common/internal-token.guard';
 import { logging } from './common/logging';
 import { HealthController } from './modules/health.controller';
+import { EmployeesController } from './modules/employees/employees.controller';
 import { AuthController } from './modules/auth/auth.controller';
 import { AuthService } from './modules/auth/auth.service';
 import { AuthRedis } from './modules/auth/auth.redis';
@@ -16,7 +17,7 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [LoggerModule.forRoot(logging)],
-      controllers: [HealthController, AuthController],
+      controllers: [HealthController, AuthController, EmployeesController],
       providers: [
         PrismaService,
         AuthService,

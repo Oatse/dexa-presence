@@ -9,10 +9,13 @@ import {
   Injectable,
   PayloadTooLargeException,
   Post,
+  Param,
+  Res,
   Req,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { isUUID } from 'class-validator';
 import type { AttendanceToday, CheckInReceipt } from '@dexa/contracts';
@@ -25,26 +28,16 @@ import {
   ApiHeader,
   ApiOkResponse,
   ApiOperation,
-  ApiResponse,
+  ApiParam,
   ApiTags,
-  getSchemaPath,
 } from '@nestjs/swagger';
 import { InternalClient } from '../../clients/internal.client';
-import { ProblemDto } from '../../common/problem.dto';
+import { problem, ProblemDto } from '../../common/problem.dto';
 import type { AuthRequest } from '../../common/session.guard';
 import { AttendanceTodayDto, CheckInReceiptDto } from './attendance.dto';
 
+// Must match the Attendance raw body limit in apps/attendance-service/src/app.module.ts.
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
-const problem = (status: number, description: string) =>
-  ApiResponse({
-    status,
-    description,
-    content: {
-      'application/problem+json': {
-        schema: { $ref: getSchemaPath(ProblemDto) },
-      },
-    },
-  });
 
 /** Multer stops reading at the size limit, so the Gateway never buffers an oversized photo. */
 @Injectable()
@@ -89,6 +82,50 @@ export class AttendanceController {
       req.actor.employeeId,
       req.id,
     );
+  }
+
+  @ApiOperation({ summary: 'Read a check-in or check-out photo (owner or HR)' })
+  @ApiParam({ name: 'attendanceId', format: 'uuid' })
+  @ApiParam({ name: 'type', enum: ['check-in', 'check-out'] })
+  @ApiOkResponse({
+    content: { 'image/jpeg': { schema: { type: 'string', format: 'binary' } } },
+    headers: {
+      'Cache-Control': {
+        schema: { type: 'string', example: 'private, no-store' },
+      },
+      'X-Content-Type-Options': {
+        schema: { type: 'string', example: 'nosniff' },
+      },
+    },
+  })
+  @problem(400, 'VALIDATION_FAILED')
+  @problem(404, 'NOT_FOUND: unavailable photo or access denied')
+  @Get(':attendanceId/evidences/:type')
+  async evidence(
+    @Req() req: AuthRequest,
+    @Param('attendanceId') id: string,
+    @Param('type') type: string,
+    @Res() res: Response,
+  ) {
+    if (!isUUID(id) || (type !== 'check-in' && type !== 'check-out'))
+      throw new HttpException({ code: 'VALIDATION_FAILED' }, 400);
+    const bytes = await this.client.attendance<Buffer>(
+      {
+        method: 'GET',
+        path: `/${id}/evidences/${type === 'check-in' ? 'CHECK_IN' : 'CHECK_OUT'}`,
+        responseType: 'arraybuffer',
+        headers: { 'X-Actor-Role': req.actor.role },
+      },
+      req.actor.employeeId,
+      req.id,
+    );
+    res
+      .set({
+        'Content-Type': 'image/jpeg',
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+      })
+      .send(bytes);
   }
 
   @ApiOperation({

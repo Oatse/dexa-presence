@@ -56,6 +56,12 @@ export class SessionGuard implements CanActivate {
     }
     if (req.actor.mustChangePassword && !metadata('auth:allowPasswordChange'))
       throw new HttpException({ code: 'PASSWORD_CHANGE_REQUIRED' }, 403);
+    const role = this.reflector.getAllAndOverride<string>('auth:role', [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (role && req.actor.role !== role)
+      throw new HttpException({ code: 'FORBIDDEN' }, 403);
     // Logout only ends the caller's own session; Origin plus SameSite=Lax already block cross-site use, and a stale tab's token must not trap the user.
     if (mutation && !metadata('auth:originOnly')) {
       const supplied = Buffer.from(req.get('x-csrf-token') ?? '');

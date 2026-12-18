@@ -243,6 +243,17 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
     expect(await files()).toHaveLength(1);
   });
 
+  it('replays a retry whose key lookup ran just before the first request committed', async () => {
+    const key = randomUUID();
+    const first = await checkIn(todayMorning, key);
+    // The retry's first key lookup saw nothing; the row committed before its eligibility check.
+    jest
+      .spyOn(prisma.attendanceEvidence, 'findUnique')
+      .mockResolvedValueOnce(null);
+    expect(await checkIn(todayMorning, key)).toEqual(first);
+    expect(await files()).toHaveLength(1);
+  });
+
   it('rejects a reused key with other bytes or another actor without revealing it', async () => {
     const key = randomUUID();
     await checkIn(todayMorning, key);
@@ -283,5 +294,100 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
     spy.mockRestore();
     expect(await rows()).toHaveLength(0);
     expect(await files()).toHaveLength(0);
+  });
+  it('batches only requested employees for today and lists available evidence types', async () => {
+    await checkIn(yesterdayMorning);
+    const current = await checkIn();
+    const otherId = randomUUID();
+    await service.checkIn(otherId, randomUUID(), photo);
+    const batch = await service.todayBatch([employeeId, randomUUID()]);
+    expect(batch).toEqual({
+      workDate: '2026-12-18',
+      rows: [
+        {
+          employeeId,
+          attendanceId: current.attendanceId,
+          status: 'SEDANG_BEKERJA',
+          checkInAt: todayMorning,
+          checkOutAt: null,
+          durationSeconds: null,
+          evidence: ['CHECK_IN'],
+        },
+      ],
+    });
+    expect(await service.todayBatch([])).toEqual({
+      workDate: '2026-12-18',
+      rows: [],
+    });
+    await prisma.attendanceEvidence.updateMany({
+      where: { attendanceId: current.attendanceId },
+      data: { deletedAt: todayMorning },
+    });
+    expect((await service.todayBatch([employeeId])).rows[0]!.evidence).toEqual(
+      [],
+    );
+  });
+
+  it('serves photo bytes to owner or HR and hides other owners, missing and deleted evidence', async () => {
+    const row = await checkIn();
+    const evidence = await prisma.attendanceEvidence.findFirstOrThrow({
+      where: { attendanceId: row.attendanceId },
+    });
+    const stored = await readFile(join(photoDir, `${evidence.storageKey}.jpg`));
+    expect(
+      await service.evidence(
+        row.attendanceId,
+        'CHECK_IN',
+        employeeId,
+        'EMPLOYEE',
+      ),
+    ).toEqual(stored);
+    expect(
+      await service.evidence(
+        row.attendanceId,
+        'CHECK_IN',
+        randomUUID(),
+        'HR_ADMIN',
+      ),
+    ).toEqual(stored);
+    const notFound = { response: { code: 'NOT_FOUND' }, status: 404 };
+    await expect(
+      service.evidence(row.attendanceId, 'CHECK_IN', randomUUID(), 'EMPLOYEE'),
+    ).rejects.toMatchObject(notFound);
+    await expect(
+      service.evidence(
+        row.attendanceId,
+        'CHECK_IN',
+        employeeId,
+        'INVALID_ROLE',
+      ),
+    ).rejects.toMatchObject(notFound);
+    await expect(
+      service.evidence(row.attendanceId, 'CHECK_IN', '', 'HR_ADMIN'),
+    ).rejects.toMatchObject(notFound);
+    await expect(
+      service.evidence(randomUUID(), 'CHECK_IN', employeeId, 'EMPLOYEE'),
+    ).rejects.toMatchObject(notFound);
+    await expect(
+      service.evidence(row.attendanceId, 'CHECK_OUT', employeeId, 'EMPLOYEE'),
+    ).rejects.toMatchObject(notFound);
+    await prisma.attendanceEvidence.update({
+      where: { id: evidence.id },
+      data: { deletedAt: todayMorning },
+    });
+    await expect(
+      service.evidence(row.attendanceId, 'CHECK_IN', employeeId, 'EMPLOYEE'),
+    ).rejects.toMatchObject(notFound);
+    await expect(
+      service.evidence(row.attendanceId, 'CHECK_IN', randomUUID(), 'HR_ADMIN'),
+    ).rejects.toMatchObject(notFound);
+    await prisma.attendanceEvidence.update({
+      where: { id: evidence.id },
+      data: { deletedAt: null },
+    });
+    await rm(join(photoDir, `${evidence.storageKey}.jpg`));
+    await expect(
+      service.evidence(row.attendanceId, 'CHECK_IN', employeeId, 'EMPLOYEE'),
+    ).rejects.toMatchObject(notFound);
   });
 });

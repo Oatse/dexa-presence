@@ -33,6 +33,10 @@ describe('gateway attendance routes', () => {
   let calls: Call[];
   let reply: { status: number; body: object };
 
+  let eligible: { data: object[]; meta: object };
+  let batchFails = false;
+  let workforceFails = false;
+
   beforeAll(async () => {
     upstream = createServer((req, res) => {
       const chunks: Buffer[] = [];
@@ -48,6 +52,22 @@ describe('gateway attendance routes', () => {
           headers: req.headers,
           body: Buffer.concat(chunks),
         });
+        if (req.url?.startsWith('/internal/employees/eligible')) {
+          res.statusCode = workforceFails ? 500 : 200;
+          res.end(JSON.stringify(eligible));
+          return;
+        }
+        if (req.url === '/internal/attendances/today/batch' && batchFails) {
+          res.statusCode = 500;
+          res.end('{}');
+          return;
+        }
+        if (req.url?.includes('/evidences/') && reply.status === 200) {
+          res.setHeader('Content-Type', 'image/jpeg');
+          res.setHeader('Cache-Control', 'private, no-store');
+          res.end(jpeg);
+          return;
+        }
         res.statusCode = reply.status;
         res.end(JSON.stringify(reply.body));
       });
@@ -83,6 +103,21 @@ describe('gateway attendance routes', () => {
   });
   beforeEach(() => {
     calls = [];
+    actor.role = 'EMPLOYEE';
+    actor.mustChangePassword = false;
+    batchFails = false;
+    workforceFails = false;
+    eligible = {
+      data: [
+        {
+          employeeId: actor.employeeId,
+          nik: actor.nik,
+          fullName: actor.fullName,
+          department: 'Synthetic Department',
+        },
+      ],
+      meta: { page: 1, limit: 10, total: 1, totalPages: 1 },
+    };
     reply = { status: 200, body: {} };
   });
   afterAll(async () => {
@@ -193,5 +228,123 @@ describe('gateway attendance routes', () => {
     }
     reply = { status: 500, body: { code: 'ALREADY_CHECKED_IN' } };
     await checkIn().expect(503);
+  });
+  const get = (path: string) =>
+    request(app.getHttpServer())
+      .get(`/api/v1${path}`)
+      .set('Cookie', `dp_session=${token}`);
+
+  it('allows HR monitoring, blocks employees and checks forced password change first', async () => {
+    const denied = await get('/monitoring/today')
+      .set('X-Actor-Role', 'HR_ADMIN')
+      .expect(403);
+    expect(denied.body).toMatchObject({ code: 'FORBIDDEN' });
+    expect(calls).toHaveLength(0);
+    actor.mustChangePassword = true;
+    expect((await get('/monitoring/today').expect(403)).body).toMatchObject({
+      code: 'PASSWORD_CHANGE_REQUIRED',
+    });
+    actor.mustChangePassword = false;
+    actor.role = 'HR_ADMIN';
+    reply.body = { workDate: '2026-12-18', rows: [] };
+    const response = await get('/monitoring/today').expect(200);
+    expect(response.body).toEqual({
+      ...eligible,
+      workDate: '2026-12-18',
+      data: [
+        {
+          ...eligible.data[0],
+          attendanceId: null,
+          status: 'BELUM_ABSEN',
+          checkInAt: null,
+          checkOutAt: null,
+          durationSeconds: null,
+          evidence: [],
+        },
+      ],
+    });
+    expect(calls.map((call) => call.path)).toEqual([
+      '/internal/employees/eligible?page=1&limit=10',
+      '/internal/attendances/today/batch',
+    ]);
+    expect(JSON.parse(calls[1]!.body.toString()) as unknown).toEqual({
+      employeeIds: [actor.employeeId],
+    });
+  });
+
+  it('merges a submitted row, forwards pagination and skips Attendance for an empty page', async () => {
+    actor.role = 'HR_ADMIN';
+    const row = {
+      employeeId: actor.employeeId,
+      attendanceId: key,
+      status: 'SEDANG_BEKERJA',
+      checkInAt: '2026-12-18T01:05:00.000Z',
+      checkOutAt: null,
+      durationSeconds: null,
+      evidence: ['CHECK_IN'],
+    };
+    reply.body = { workDate: '2026-12-18', rows: [row] };
+    expect(
+      (await get('/monitoring/today?page=2&limit=5').expect(200)).body,
+    ).toMatchObject({ data: [{ ...eligible.data[0], ...row }] });
+    expect(calls[0]!.path).toBe('/internal/employees/eligible?page=2&limit=5');
+    eligible.data = [];
+    calls = [];
+    expect((await get('/monitoring/today').expect(200)).body).toMatchObject({
+      data: [],
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('fails the whole page if either upstream fails', async () => {
+    actor.role = 'HR_ADMIN';
+    batchFails = true;
+    const failed = await get('/monitoring/today').expect(503);
+    expect(failed.body).toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
+    expect(failed.body as object).not.toHaveProperty('data');
+    batchFails = false;
+    workforceFails = true;
+    await get('/monitoring/today').expect(503);
+  });
+
+  it('forwards JPEG bytes with only the session actor and role', async () => {
+    const response = await get(`/attendances/${key}/evidences/check-in`)
+      .set('X-Actor-Role', 'HR_ADMIN')
+      .set('X-Actor-Employee-Id', key)
+      .expect(200);
+    expect(response.body as Buffer).toEqual(jpeg);
+    expect(response.headers).toMatchObject({
+      'content-type': 'image/jpeg',
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+    });
+    expect(calls[0]!.path).toBe(
+      `/internal/attendances/${key}/evidences/CHECK_IN`,
+    );
+    expect(calls[0]!.headers).toMatchObject({
+      'x-actor-employee-id': actor.employeeId,
+      'x-actor-role': 'EMPLOYEE',
+    });
+    expect(calls[0]!.headers.cookie).toBeUndefined();
+    reply = {
+      status: 404,
+      body: { code: 'NOT_FOUND', storageKey: 'private-file' },
+    };
+    const missing = await get(`/attendances/${key}/evidences/check-out`).expect(
+      404,
+    );
+    expect(missing.body).toMatchObject({ code: 'NOT_FOUND' });
+    expect(missing.text).not.toContain('private-file');
+  });
+
+  it('rejects invalid evidence identifiers and types before the upstream call', async () => {
+    for (const path of [
+      `not-uuid/evidences/check-in`,
+      `${key}/evidences/other`,
+    ])
+      expect(
+        (await get(`/attendances/${path}`).expect(400)).body,
+      ).toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(calls).toHaveLength(0);
   });
 });

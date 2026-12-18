@@ -1,5 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma.service';
 import { LocalPhotoStore } from '../storage/local-photo.store';
@@ -46,7 +52,7 @@ export class AttendanceService {
         where: { employeeId_workDate: { employeeId, workDate: date } },
       })
     )
-      throw new ConflictException({ code: 'ALREADY_CHECKED_IN' });
+      return this.alreadyCheckedIn(idempotencyKey, employeeId, requestHash);
     const normalized = await normalizePhoto(photo);
     const fileHash = createHash('sha256').update(normalized).digest('hex');
     const storageKey = randomUUID();
@@ -78,17 +84,21 @@ export class AttendanceService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
-        // A concurrent request with the same key may have won; otherwise today's row already exists.
-        const winner = await this.replay(
-          idempotencyKey,
-          employeeId,
-          requestHash,
-        );
-        if (winner) return winner;
-        throw new ConflictException({ code: 'ALREADY_CHECKED_IN' });
+        return this.alreadyCheckedIn(idempotencyKey, employeeId, requestHash);
       }
       throw error;
     }
+  }
+
+  // A request with the same key may have committed since the first lookup; it wins over the conflict.
+  private async alreadyCheckedIn(
+    key: string,
+    employeeId: string,
+    requestHash: string,
+  ) {
+    const winner = await this.replay(key, employeeId, requestHash);
+    if (winner) return winner;
+    throw new ConflictException({ code: 'ALREADY_CHECKED_IN' });
   }
 
   private async replay(key: string, employeeId: string, requestHash: string) {
@@ -123,6 +133,54 @@ export class AttendanceService {
         });
       return row;
     });
+  }
+
+  async todayBatch(employeeIds: string[], now = this.clock()) {
+    const today = workDate(now);
+    const rows = await this.prisma.attendance.findMany({
+      where: { employeeId: { in: employeeIds }, workDate: dateColumn(today) },
+      include: {
+        evidences: { where: { deletedAt: null }, select: { type: true } },
+      },
+    });
+    return {
+      workDate: today,
+      rows: rows.map((row) => ({
+        employeeId: row.employeeId,
+        attendanceId: row.id,
+        status: status({ ...row, workDate: today }, today),
+        checkInAt: row.checkInAt,
+        checkOutAt: row.checkOutAt,
+        durationSeconds: durationSeconds({ ...row, workDate: today }),
+        evidence: row.evidences.map((evidence) => evidence.type),
+      })),
+    };
+  }
+
+  async evidence(
+    id: string,
+    type: 'CHECK_IN' | 'CHECK_OUT',
+    actorId: string,
+    role: string,
+  ) {
+    if (!['HR_ADMIN', 'EMPLOYEE'].includes(role) || !actorId)
+      throw new NotFoundException({ code: 'NOT_FOUND' });
+    const evidence = await this.prisma.attendanceEvidence.findFirst({
+      where: {
+        attendanceId: id,
+        type,
+        deletedAt: null,
+        attendance: role === 'HR_ADMIN' ? undefined : { employeeId: actorId },
+      },
+    });
+    if (!evidence) throw new NotFoundException({ code: 'NOT_FOUND' });
+    try {
+      return await this.photos.read(evidence.storageKey);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+        throw new NotFoundException({ code: 'NOT_FOUND' });
+      throw error;
+    }
   }
 
   async today(employeeId: string, now = this.clock()) {

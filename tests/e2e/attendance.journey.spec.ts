@@ -7,6 +7,7 @@ import {
   expect,
   baseURL,
   employeePassword,
+  hrPassword,
 } from './support.js';
 
 test.beforeEach(() => {
@@ -59,6 +60,51 @@ test('employee checks in from Beranda with a camera photo on mobile', async ({
       0,
     );
     expect(photoCount()).toBe(1);
+    const employeeTime = await card.getByText(/^\d\d:\d\d WIB$/).innerText();
+    const hrContext = await browser.newContext({
+      baseURL,
+      viewport: { width: 1280, height: 900 },
+    });
+    try {
+      const hr = await hrContext.newPage();
+      await hr.goto('/monitoring');
+      await hr.getByLabel('NIK atau email').fill('hr@example.com');
+      await hr.getByLabel('Kata sandi', { exact: true }).fill(hrPassword);
+      await hr.getByRole('button', { name: 'Masuk', exact: true }).click();
+      await expect(
+        hr.getByRole('heading', { name: 'Monitoring', exact: true }),
+      ).toBeVisible();
+      const employeeRow = hr.getByRole('row').filter({ hasText: 'EMP-000002' });
+      await expect(employeeRow.getByText('Sedang Bekerja')).toBeVisible();
+      await expect(
+        employeeRow.getByText(employeeTime, { exact: true }),
+      ).toBeVisible();
+      await employeeRow.getByRole('button', { name: 'Lihat foto' }).click();
+      const viewer = hr.getByRole('dialog', { name: 'Foto absensi' });
+      const image = viewer.getByRole('img');
+      await expect(image).toBeVisible();
+      await expect
+        .poll(() =>
+          image.evaluate(
+            (img: HTMLImageElement) => img.complete && img.naturalWidth > 0,
+          ),
+        )
+        .toBe(true);
+      await expect(viewer.locator('figcaption')).toContainText(
+        `Masuk ${employeeTime}`,
+      );
+      await viewer.getByRole('button', { name: 'Tutup foto' }).click();
+      await expect(viewer).toHaveCount(0);
+      await hr.setViewportSize({ width: 390, height: 844 });
+      const employeeCard = hr
+        .getByRole('article')
+        .filter({ hasText: 'EMP-000002' });
+      await expect(
+        employeeCard.getByText(employeeTime, { exact: true }),
+      ).toBeVisible();
+    } finally {
+      await hrContext.close();
+    }
   } finally {
     await context.close();
   }

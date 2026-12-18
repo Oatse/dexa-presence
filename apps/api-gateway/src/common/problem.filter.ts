@@ -6,6 +6,7 @@ import {
   HttpException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { attendanceProblems } from '../clients/internal.client';
 
 @Catch()
 export class ProblemFilter implements ExceptionFilter {
@@ -45,14 +46,12 @@ export class ProblemFilter implements ExceptionFilter {
       'UNAUTHENTICATED',
       'PASSWORD_CHANGE_REQUIRED',
       'CSRF_REJECTED',
+      'FORBIDDEN',
       'RATE_LIMITED',
       'VALIDATION_FAILED',
       'WEAK_PASSWORD',
       'FILE_TOO_LARGE',
-      'IMAGE_TOO_LARGE',
-      'UNSUPPORTED_IMAGE',
-      'ALREADY_CHECKED_IN',
-      'IDEMPOTENCY_CONFLICT',
+      ...Object.values(attendanceProblems).flat(),
     ];
     const code =
       body &&

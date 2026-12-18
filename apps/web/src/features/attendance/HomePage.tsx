@@ -1,20 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Camera } from 'lucide-react';
-import type { AttendanceStatus, AttendanceToday } from '@dexa/contracts';
+import type { AttendanceToday } from '@dexa/contracts';
 import { api } from '../../lib/api';
 import { Button } from '../../components/ui/button';
 import { Skeleton } from '../../components/ui/skeleton';
 import { ErrorState } from '../../components/shared/ErrorState';
 import { CameraCapture } from './camera/CameraCapture';
+import { StatusBadge } from '../../components/shared/StatusBadge';
 import { wibDate, wibTime } from './wib';
-
-const statusLabel: Record<AttendanceStatus, string> = {
-  BELUM_ABSEN: 'Belum Absen',
-  SEDANG_BEKERJA: 'Sedang Bekerja',
-  SELESAI: 'Selesai',
-  BELUM_LENGKAP: 'Belum Lengkap',
-};
 
 function useMinuteClock() {
   const [now, setNow] = useState(() => new Date());
@@ -64,11 +58,7 @@ export function HomePage() {
               <h2 id="today-title" className="text-lg font-semibold">
                 Absensi hari ini
               </h2>
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-semibold ${today.data.status === 'SEDANG_BEKERJA' ? 'bg-primary-soft text-primary' : 'bg-canvas text-secondary'}`}
-              >
-                {statusLabel[today.data.status]}
-              </span>
+              <StatusBadge status={today.data.status} />
             </div>
             <dl className="grid grid-cols-2 gap-4 text-sm">
               <div>

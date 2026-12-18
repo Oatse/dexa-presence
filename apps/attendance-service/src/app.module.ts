@@ -20,6 +20,7 @@ import { HealthController } from './modules/health.controller';
 import { LocalPhotoStore } from './modules/storage/local-photo.store';
 import { PrismaService } from './prisma.service';
 
+// Must match the Gateway upload limit in apps/api-gateway/src/modules/attendance/attendance.controller.ts.
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 
 @Module({})

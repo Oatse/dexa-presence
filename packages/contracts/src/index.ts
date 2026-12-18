@@ -30,3 +30,33 @@ export interface CheckInReceipt {
   type: 'CHECK_IN';
   occurredAt: string;
 }
+
+export interface Paginated<T> {
+  data: T[];
+  meta: { page: number; limit: number; total: number; totalPages: number };
+}
+
+export interface EligibleEmployee {
+  employeeId: string;
+  nik: string;
+  fullName: string;
+  department: string;
+}
+
+export interface MonitoringTodayRow extends EligibleEmployee {
+  attendanceId: string | null;
+  status: AttendanceStatus;
+  checkInAt: string | null;
+  checkOutAt: string | null;
+  durationSeconds: number | null;
+  evidence: ('CHECK_IN' | 'CHECK_OUT')[];
+}
+
+export interface MonitoringTodayResponse extends Paginated<MonitoringTodayRow> {
+  workDate: string;
+}
+
+export interface AttendanceTodayBatch {
+  workDate: string;
+  rows: Omit<MonitoringTodayRow, 'nik' | 'fullName' | 'department'>[];
+}

@@ -48,8 +48,12 @@ export function CameraCapture({ onClose }: { onClose: () => void }) {
       onClose();
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.code === 'ALREADY_CHECKED_IN')
+      // Another tab or device already checked in: retrying cannot succeed.
+      if (error instanceof ApiError && error.code === 'ALREADY_CHECKED_IN') {
+        toast.error(errorMessage(error));
         void queryClient.invalidateQueries({ queryKey: ['attendance'] });
+        onClose();
+      }
     },
   });
 

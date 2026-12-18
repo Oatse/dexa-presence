@@ -19,6 +19,7 @@ export function errorMessage(error: unknown): string {
     ALREADY_CHECKED_IN: 'Anda sudah absen masuk hari ini.',
     IDEMPOTENCY_CONFLICT:
       'Pengiriman foto ini tidak cocok dengan pengiriman sebelumnya. Ambil ulang foto.',
+    FORBIDDEN: 'Anda tidak memiliki akses ke halaman ini.',
     NOT_FOUND: 'Data yang Anda cari tidak ditemukan.',
     UPSTREAM_UNAVAILABLE:
       'Layanan sedang tidak tersedia. Coba lagi sebentar lagi.',

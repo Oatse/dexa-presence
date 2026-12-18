@@ -7,6 +7,7 @@ import { InternalClient } from '../src/clients/internal.client';
 import { GATEWAY_CONFIG } from '../src/common/config';
 import { configureApp } from '../src/common/configure-app';
 import { AttendanceController } from '../src/modules/attendance/attendance.controller';
+import { MonitoringController } from '../src/modules/monitoring/monitoring.controller';
 import { AuthController } from '../src/modules/auth/auth.controller';
 
 describe('Swagger configuration', () => {
@@ -21,7 +22,7 @@ describe('Swagger configuration', () => {
     if (enabled === undefined) delete process.env.DOCS_ENABLED;
     else process.env.DOCS_ENABLED = enabled;
     const module = await Test.createTestingModule({
-      controllers: [AuthController, AttendanceController],
+      controllers: [AuthController, AttendanceController, MonitoringController],
       providers: [
         { provide: InternalClient, useValue: {} },
         { provide: GATEWAY_CONFIG, useValue: {} },
@@ -54,6 +55,8 @@ describe('Swagger configuration', () => {
         '/api/v1/auth/logout',
         '/api/v1/attendances/me/today',
         '/api/v1/attendances/check-in',
+        '/api/v1/monitoring/today',
+        '/api/v1/attendances/{attendanceId}/evidences/{type}',
       ]),
     );
     const checkIn = document.paths['/api/v1/attendances/check-in']!.post!;
@@ -68,6 +71,31 @@ describe('Swagger configuration', () => {
     );
     for (const status of ['201', '400', '409', '413', '415'])
       expect(checkIn.responses).toHaveProperty(status);
+    const monitoring = document.paths['/api/v1/monitoring/today']!.get!;
+    expect(monitoring.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'page', in: 'query', required: false }),
+        expect.objectContaining({
+          name: 'limit',
+          in: 'query',
+          required: false,
+        }),
+      ]),
+    );
+    const evidence =
+      document.paths['/api/v1/attendances/{attendanceId}/evidences/{type}']!
+        .get!;
+    expect(evidence.responses['200']).toHaveProperty(
+      'content.image/jpeg.schema.format',
+      'binary',
+    );
+    for (const route of [monitoring, evidence])
+      for (const status of ['400', '401', '403', '503', '504'])
+        expect(route.responses[status]).toHaveProperty(
+          'content.application/problem+json.schema.$ref',
+          '#/components/schemas/ProblemDto',
+        );
+    expect(evidence.responses['404']).toBeDefined();
     expect(document.components?.securitySchemes?.dp_session).toMatchObject({
       type: 'apiKey',
       in: 'cookie',

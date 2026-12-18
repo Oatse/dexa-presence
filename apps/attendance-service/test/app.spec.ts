@@ -27,6 +27,7 @@ describe('attendance internal boundary', () => {
   let app: INestApplication<Server>;
   let logs = '';
   const query = jest.fn().mockResolvedValue([{ result: 1 }]);
+  const findMany = jest.fn().mockResolvedValue([]);
   const findUnique = jest.fn().mockResolvedValue(null);
   const secret = 'fictional-attendance-internal-secret-123456';
   beforeAll(async () => {
@@ -45,7 +46,7 @@ describe('attendance internal boundary', () => {
       imports: [AppModule.register(), ProbeModule],
     })
       .overrideProvider(PrismaService)
-      .useValue({ $queryRaw: query, attendance: { findUnique } })
+      .useValue({ $queryRaw: query, attendance: { findUnique, findMany } })
       .compile();
     app = module.createNestApplication<INestApplication<Server>>();
     await app.init();
@@ -165,6 +166,38 @@ describe('attendance internal boundary', () => {
     await request(app.getHttpServer())
       .post('/internal/attendances/check-in')
       .set('X-Actor-Employee-Id', actor)
+      .expect(401);
+  });
+  it('requires a bounded UUID array for the internal today batch', async () => {
+    const batch = (body: object) =>
+      request(app.getHttpServer())
+        .post('/internal/attendances/today/batch')
+        .set('X-Internal-Token', secret)
+        .send(body);
+    for (const body of [
+      {},
+      { employeeIds: 'wrong' },
+      { employeeIds: ['not-a-uuid'] },
+      { employeeIds: [null] },
+      { employeeIds: Array.from({ length: 101 }, () => randomUUID()) },
+    ])
+      await batch(body).expect(400);
+    expect(findMany).not.toHaveBeenCalled();
+    const employeeIds = Array.from({ length: 100 }, () => randomUUID());
+    const response = await batch({ employeeIds }).expect(200);
+    expect(response.body).toMatchObject({ rows: [] });
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          employeeId: { in: employeeIds },
+          workDate: expect.any(Date) as Date,
+        },
+      }),
+    );
+    await batch({ employeeIds: [] }).expect(200);
+    await request(app.getHttpServer())
+      .post('/internal/attendances/today/batch')
+      .send({ employeeIds: [] })
       .expect(401);
   });
 });
