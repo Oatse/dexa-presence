@@ -1,0 +1,43 @@
+# Interface guide
+
+[Product rules](../CONTEXT.md) · [API](api.md) · [Checks](verification.md)
+
+## Direction
+
+Use Indonesian copy, an original Dexa Presence wordmark and a restrained enterprise layout. Describe the project as an assessment prototype. The red is sampled from the Dexa favicon and carries no claim of official brand approval.
+
+| Token | Starting choice |
+| --- | --- |
+| Primary / hover / soft | `#B0211A` / `#951C16` / `#FEF3F2` |
+| Canvas / surface / border | `#F8F9FA` / `#FFFFFF` / `#E5E7EB` |
+| Text / secondary | `#18181B` / `#52525B` |
+| Type / icons | Geist or Inter, tabular numerals for time, Lucide |
+| Rhythm | 4px scale, 8–12px corners, restrained 150–250ms transitions |
+
+Reserve red for primary actions, selected navigation and focus. Combine destructive actions with an explicit verb, icon and confirmation. Label every status in text. Target WCAG 2.2 AA and verify before claiming conformance.
+
+## Build in journey order
+
+| Surface | Interaction | Recovery |
+| --- | --- | --- |
+| Login | NIK or email, password, forced change when required | Generic failure, actionable throttling feedback |
+| Beranda | WIB clock, today's state, one primary action and recent history | Recheck state on return, retry fetch on failure |
+| Kamera | Live preview, capture, review, retake, confirm | Keep confirmed image on network failure |
+| Riwayat Absensi | Filtered personal records, time interval and protected evidence | Explain expired or unavailable photos |
+| Profil & Keamanan | View identity, change password, log out | Clear session-specific data on logout |
+| Data Karyawan | Search, filter, create, edit, deactivate, reset and reactivate | Explain conflicts and show issued credentials once |
+| Monitoring Absensi | Today and history tabs, full summary, employee detail and photo viewer | Distinguish unavailable data from empty results |
+
+Use mobile bottom navigation for personal tasks and a desktop sidebar for HR. Maintain keyboard navigation, visible focus, reduced motion, explicit labels and usable small-screen layouts. Provide loading, empty, failure and retry states where relevant.
+
+## Capture details
+
+Request video only through getUserMedia on HTTPS or localhost. Prefer the front camera. Mirror only the live front-facing preview. Stop all tracks on capture, cancel and unmount. Start a new stream for retake. Target JPEG quality 0.8 and 1280px longest edge for transfer.
+
+Show separate guidance for permission denial, missing hardware, a busy camera and an insecure origin. If retry fails, suggest another device or HR contact. A retake starts a new submission. Disable submit while pending.
+
+## Component boundaries
+
+- React + Vite, React Router, Tailwind, shadcn/ui primitives and Sonner. Customize actual business components such as CameraCapture, AttendanceCard, DataTable and EvidenceViewer.
+- TanStack Query owns remote state. Invalidate affected views after mutations. TanStack Table consumes server pages. Store shareable filters in the URL and reset pagination when filters change.
+- Use React Hook Form and Zod for forms, date-fns for display, local state for dialogs and a dedicated camera hook for media resources. Never persist photos or passwords in browser storage.

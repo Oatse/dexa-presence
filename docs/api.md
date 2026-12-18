@@ -1,0 +1,40 @@
+# HTTP contract
+
+Gateway prefix `/api/v1`. This is the route inventory until generated OpenAPI is available. Keep internal lookups private. [Roles and rules](../CONTEXT.md) · [Session flow](architecture.md#request-trust)
+
+## Routes
+
+| Access | Method and path |
+| --- | --- |
+| Public, throttled | `POST /auth/login` |
+| Session including forced change | `GET /auth/me`, `PATCH /auth/password`, `POST /auth/logout` |
+| HR | `GET /departments`, `GET /employees`, `GET /employees/:id` |
+| HR, regular employees only | `POST /employees`, `PATCH /employees/:id`, `DELETE /employees/:id` |
+| HR, regular employees only | `POST /employees/:id/activate`, `POST /employees/:id/reset-password` |
+| Personal, both roles | `GET /attendances/me/today`, `GET /attendances/me` |
+| Personal, both roles | `POST /attendances/check-in`, `POST /attendances/check-out` |
+| HR | `GET /monitoring/today`, `GET /monitoring/summary`, `GET /attendances` |
+| Owner or HR | `GET /attendances/:id`, `GET /attendances/:id/evidences/:type` |
+
+Expose minimal `/health` and assessment Swagger at `/docs` outside the prefix. Restrict docs in live deployments.
+
+## Contract decisions
+
+- Use camelCase JSON, ISO 8601 UTC instants and YYYY-MM-DD dates. Allowlist fields and sort columns. Reject client role, NIK, ownership or server timestamp overrides.
+- Return a single resource directly. Collections use `data` and `meta` with page, limit, total and totalPages. Default page 1, limit 10, maximum 100. Include a stable tie-breaker in sorting.
+- DELETE deactivates, removes from the default list and revokes access. Repeating it leaves the account inactive. Only explicit activation restores eligibility.
+- Attendance mutations accept one multipart `photo` plus `Idempotency-Key`. See [retry rules](database.md#submission-integrity). Return a stable submission receipt with attendance ID, event type and event time.
+- Evidence reads return JPEG bytes after authorization, with `Cache-Control: private, no-store`. Do not expose storage credentials or raw storage URLs. Represent expiration in attendance detail.
+- Return 200 for reads and updates, 201 for creation and 204 for logout or deactivation. Return problem details with `type`, `title`, `status`, `detail`, stable `code` and `requestId`. Translate codes at the UI boundary.
+
+## Failure behavior
+
+| Status | Example |
+| --- | --- |
+| 400 / 413 / 415 | Invalid fields, oversized upload or unsupported image |
+| 401 / 403 / 404 | Invalid session, disallowed action or missing resource |
+| 409 | Duplicate email, invalid attendance transition or reused key with changed payload |
+| 429 | Rate limited, include Retry-After |
+| 500 / 503 / 504 | Unexpected failure, unavailable dependency or upstream timeout |
+
+Login errors must not disclose whether the account exists. Never include stack traces, password hashes or internal network details.

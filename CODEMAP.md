@@ -1,0 +1,36 @@
+# Code map
+
+**Target structure.** Only documentation exists today. Paths below describe ownership for the first implementation. Replace them with verified paths as modules land. Follow [PLAN.md](PLAN.md) for current progress.
+
+## Where changes belong
+
+| Planned path | Owns | Work steps |
+| --- | --- | --- |
+| `apps/web/src/app`, `routes`, `layouts` | Providers, session-aware navigation and layout | 2.3 |
+| `apps/web/src/components/{ui,shared}` | Primitive styling, table, accessible dialog and feedback | 2.3, 4.4 |
+| `apps/web/src/features/{auth,profile,employees}` | Login, account and employee screens | 2.3, 4.1–4.2 |
+| `apps/web/src/features/{attendance,monitoring}` | Camera, history, evidence viewer and HR tabs | 3.2–3.4, 4.3 |
+| `apps/api-gateway/src/{common,clients,modules}` | Public controllers, guards, internal HTTP clients, composition and OpenAPI | 1.3 |
+| `apps/workforce-service/src/modules/{auth,accounts}` | Credentials, sessions and revocation | 2.2, 4.2 |
+| `apps/workforce-service/src/modules/{employees,departments}` | Directory, lifecycle and provisioning transaction | 2.1, 4.1 |
+| `apps/attendance-service/src/modules/attendance` | Check-in/out, date rules, replay and reporting queries | 3.1 |
+| `apps/attendance-service/src/modules/{evidence,storage,retention}` | Media processing, private file adapters and expiry | 3.2, 6.2 |
+| `apps/{workforce-service,attendance-service}/prisma` | Separate schema, migrations and seed per service | 2.1, 3.1 |
+| `packages/{contracts,eslint-config,typescript-config}` | Transport types and shared tooling | 1.1 |
+| `compose.yaml`, `infrastructure/mysql`, app Dockerfiles | Local services, database grants, networking and volumes | 1.2 |
+| `apps/*/test`, colocated unit specs, `tests/e2e` | Service integration, unit and browser checks | 1–5 |
+| `.github/workflows/ci.yml` | Reproducible checks | 1.3, 5.1 |
+
+## Trace a change
+
+| User action | Follow the flow | Check |
+| --- | --- | --- |
+| Create employee | Employee form → Gateway → Workforce employee + account transaction | V02 |
+| Sign in | Login → Gateway → Workforce auth → Redis → session cookie | V03 |
+| Deactivate | Directory → Workforce status + revocation → next protected request | V04 |
+| Submit photo | Camera → Gateway → Attendance policy → storage + MySQL | V05–V08 |
+| Review attendance | HR tabs → Gateway composition → both read APIs | V09 |
+| View evidence | Evidence viewer → Gateway → Attendance ownership check → private store | V08 |
+| Expire photo | Scheduler → retention job → storage deletion → evidence marker | V13 |
+
+Inside a NestJS feature, start with the controller and DTO, follow the service for policy and transactions, then inspect the repository for nontrivial queries. Keep domain rules out of shared packages. See [architecture](docs/architecture.md), [HTTP](docs/api.md) and [verification](docs/verification.md).
