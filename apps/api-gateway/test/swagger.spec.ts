@@ -1,3 +1,4 @@
+import { HistoryController } from '../src/modules/attendance/history.controller';
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -22,7 +23,12 @@ describe('Swagger configuration', () => {
     if (enabled === undefined) delete process.env.DOCS_ENABLED;
     else process.env.DOCS_ENABLED = enabled;
     const module = await Test.createTestingModule({
-      controllers: [AuthController, AttendanceController, MonitoringController],
+      controllers: [
+        AuthController,
+        AttendanceController,
+        MonitoringController,
+        HistoryController,
+      ],
       providers: [
         { provide: InternalClient, useValue: {} },
         { provide: GATEWAY_CONFIG, useValue: {} },
@@ -54,6 +60,7 @@ describe('Swagger configuration', () => {
         '/api/v1/auth/password',
         '/api/v1/auth/logout',
         '/api/v1/attendances/me/today',
+        '/api/v1/attendances/me',
         '/api/v1/attendances/check-in',
         '/api/v1/monitoring/today',
         '/api/v1/attendances/{attendanceId}/evidences/{type}',

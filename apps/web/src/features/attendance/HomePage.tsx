@@ -24,12 +24,14 @@ function useMinuteClock() {
 
 function duration(seconds: number) {
   const minutes = Math.floor(seconds / 60);
-  return `${Math.floor(minutes / 60)} jam ${minutes % 60} menit`;
+  return `${Math.floor(minutes / 60)} j ${minutes % 60} m`;
 }
 
 export function HomePage() {
   const now = useMinuteClock();
-  const [capturing, setCapturing] = useState(false);
+  const [capturing, setCapturing] = useState<'check-in' | 'check-out' | null>(
+    null,
+  );
   const today = useQuery({
     queryKey: ['attendance', 'today'],
     queryFn: ({ signal }) =>
@@ -86,16 +88,30 @@ export function HomePage() {
                 </div>
               )}
             </dl>
-            {today.data.status === 'BELUM_ABSEN' && (
-              <Button className="w-full" onClick={() => setCapturing(true)}>
+            {(today.data.status === 'BELUM_ABSEN' ||
+              today.data.status === 'SEDANG_BEKERJA') && (
+              <Button
+                className="w-full"
+                onClick={() =>
+                  setCapturing(
+                    today.data.status === 'BELUM_ABSEN'
+                      ? 'check-in'
+                      : 'check-out',
+                  )
+                }
+              >
                 <Camera size={18} aria-hidden="true" />
-                Absen Masuk
+                {today.data.status === 'BELUM_ABSEN'
+                  ? 'Absen Masuk'
+                  : 'Absen Pulang'}
               </Button>
             )}
           </section>
         )}
       </div>
-      {capturing && <CameraCapture onClose={() => setCapturing(false)} />}
+      {capturing && (
+        <CameraCapture action={capturing} onClose={() => setCapturing(null)} />
+      )}
     </>
   );
 }

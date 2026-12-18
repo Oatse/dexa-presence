@@ -17,3 +17,10 @@ const date = new Intl.DateTimeFormat('id-ID', {
 export const wibTime = (instant: Date | string) =>
   time.format(new Date(instant));
 export const wibDate = (instant: Date) => date.format(instant);
+
+export const wibWorkDate = (value: string) =>
+  wibDate(new Date(`${value}T00:00:00+07:00`));
+export const attendanceDuration = (seconds: number | null) =>
+  seconds === null
+    ? '—'
+    : `${Math.floor(seconds / 3600)} j ${Math.floor((seconds % 3600) / 60)} m`;

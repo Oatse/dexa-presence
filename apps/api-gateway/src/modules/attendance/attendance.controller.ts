@@ -18,7 +18,7 @@ import {
 import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { isUUID } from 'class-validator';
-import type { AttendanceToday, CheckInReceipt } from '@dexa/contracts';
+import type { AttendanceToday, AttendanceReceipt } from '@dexa/contracts';
 import {
   ApiBody,
   ApiConsumes,
@@ -34,7 +34,11 @@ import {
 import { InternalClient } from '../../clients/internal.client';
 import { problem, ProblemDto } from '../../common/problem.dto';
 import type { AuthRequest } from '../../common/session.guard';
-import { AttendanceTodayDto, CheckInReceiptDto } from './attendance.dto';
+import {
+  AttendanceTodayDto,
+  CheckInReceiptDto,
+  CheckOutReceiptDto,
+} from './attendance.dto';
 
 // Must match the Attendance raw body limit in apps/attendance-service/src/app.module.ts.
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
@@ -180,13 +184,78 @@ export class AttendanceController {
     @Req() req: AuthRequest,
     @Headers('idempotency-key') key?: string,
     @UploadedFile() photo?: { buffer: Buffer },
-  ): Promise<CheckInReceipt> {
+  ): Promise<AttendanceReceipt> {
+    return this.submit('check-in', req, key, photo);
+  }
+
+  @ApiOperation({
+    summary: 'Check out with a fresh camera photo',
+    description:
+      'The server records the time. Retrying with the same Idempotency-Key and photo returns the original receipt without a new record.',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['photo'],
+      properties: {
+        photo: {
+          type: 'string',
+          format: 'binary',
+          description: 'One JPEG, at most 3 MB and 12 megapixels.',
+        },
+      },
+    },
+  })
+  @ApiHeader({
+    name: 'Origin',
+    required: true,
+    example: 'http://127.0.0.1:8080',
+  })
+  @ApiHeader({
+    name: 'X-CSRF-Token',
+    required: true,
+    example: 'fictional-csrf-token',
+  })
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description: 'UUID v4, generated once per confirmed capture.',
+    example: '3b241101-e2bb-4255-8caf-4136c566a962',
+  })
+  @ApiCreatedResponse({
+    type: CheckOutReceiptDto,
+    description: 'Recorded, or an identical retry of a recorded check-out.',
+  })
+  @problem(400, 'VALIDATION_FAILED: missing photo or invalid Idempotency-Key')
+  @problem(
+    409,
+    'NOT_CHECKED_IN, ALREADY_CHECKED_OUT, or IDEMPOTENCY_CONFLICT when the key was used with another photo',
+  )
+  @problem(413, 'FILE_TOO_LARGE (over 3 MB) or IMAGE_TOO_LARGE (over 12 MP)')
+  @problem(415, 'UNSUPPORTED_IMAGE: not a decodable JPEG')
+  @Post('check-out')
+  @UseInterceptors(PhotoUpload)
+  checkOut(
+    @Req() req: AuthRequest,
+    @Headers('idempotency-key') key?: string,
+    @UploadedFile() photo?: { buffer: Buffer },
+  ): Promise<AttendanceReceipt> {
+    return this.submit('check-out', req, key, photo);
+  }
+
+  private submit(
+    action: 'check-in' | 'check-out',
+    req: AuthRequest,
+    key?: string,
+    photo?: { buffer: Buffer },
+  ): Promise<AttendanceReceipt> {
     if (!photo?.buffer.length || !key || !isUUID(key, 4))
       throw new HttpException({ code: 'VALIDATION_FAILED' }, 400);
-    return this.client.attendance<CheckInReceipt>(
+    return this.client.attendance<AttendanceReceipt>(
       {
         method: 'POST',
-        path: '/check-in',
+        path: `/${action}`,
         data: photo.buffer,
         headers: {
           'Content-Type': 'image/jpeg',

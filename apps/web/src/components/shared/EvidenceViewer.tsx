@@ -1,26 +1,34 @@
 import { useEffect, useRef, useState } from 'react';
-import type { MonitoringTodayRow } from '@dexa/contracts';
-import { apiBlob } from '../../lib/api';
+import { ApiError, apiBlob } from '../../lib/api';
 import { Button } from '../../components/ui/button';
 import { Skeleton } from '../../components/ui/skeleton';
-import { wibTime } from '../attendance/wib';
+import { errorMessage } from '../../lib/errors';
 
 export function EvidenceViewer({
-  row,
+  attendanceId,
+  type,
+  title,
+  caption,
   onClose,
 }: {
-  row: MonitoringTodayRow;
+  attendanceId: string;
+  type: 'CHECK_IN' | 'CHECK_OUT';
+  title: string;
+  caption: string;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [url, setUrl] = useState<string>();
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    dialog.current?.showModal();
+    if (!dialog.current?.open) dialog.current?.showModal();
+    setUrl(undefined);
+    setError(undefined);
     const controller = new AbortController();
     let objectUrl: string | undefined;
     void apiBlob(
-      `/attendances/${row.attendanceId}/evidences/check-in`,
+      `/attendances/${attendanceId}/evidences/${type === 'CHECK_IN' ? 'check-in' : 'check-out'}`,
       controller.signal,
     )
       .then((blob) => {
@@ -28,14 +36,14 @@ export function EvidenceViewer({
         objectUrl = URL.createObjectURL(blob);
         setUrl(objectUrl);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted) setError(reason);
       });
     return () => {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [row.attendanceId]);
+  }, [attendanceId, type, attempt]);
   return (
     <dialog
       ref={dialog}
@@ -48,29 +56,40 @@ export function EvidenceViewer({
     >
       <div className="mb-4 flex items-center justify-between gap-4">
         <h2 id="evidence-title" className="text-lg font-semibold">
-          Foto absensi
+          {title}
         </h2>
         <Button variant="secondary" onClick={onClose}>
           Tutup foto
         </Button>
       </div>
       <figure>
-        {failed ? (
-          <p role="alert">Foto tidak tersedia.</p>
+        {error ? (
+          <div role="alert">
+            <p>
+              {error instanceof ApiError && error.status === 404
+                ? 'Foto tidak tersedia. Foto mungkin sudah kedaluwarsa atau dihapus.'
+                : errorMessage(error)}
+            </p>
+            {!(error instanceof ApiError && error.status === 404) && (
+              <Button
+                variant="secondary"
+                onClick={() => setAttempt((value) => value + 1)}
+              >
+                Coba lagi
+              </Button>
+            )}
+          </div>
         ) : url ? (
           <img
             src={url}
-            alt={`Foto absen masuk ${row.fullName}`}
-            onError={() => setFailed(true)}
+            alt={title}
+            onError={() => setError(new Error('Image unavailable'))}
             className="max-h-[70dvh] w-full rounded-lg object-contain"
           />
         ) : (
           <Skeleton />
         )}
-        <figcaption className="mt-4 text-sm">
-          {row.fullName} · Masuk {row.checkInAt ? wibTime(row.checkInAt) : '—'}{' '}
-          WIB
-        </figcaption>
+        <figcaption className="mt-4 text-sm">{caption}</figcaption>
       </figure>
     </dialog>
   );

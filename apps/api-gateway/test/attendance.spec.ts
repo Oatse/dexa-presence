@@ -125,9 +125,13 @@ describe('gateway attendance routes', () => {
     await new Promise<void>((resolve) => upstream.close(() => resolve()));
   });
 
-  const checkIn = (photo: Buffer | null = jpeg, idempotencyKey = key) => {
+  const checkIn = (
+    photo: Buffer | null = jpeg,
+    idempotencyKey = key,
+    action = 'check-in',
+  ) => {
     const req = request(app.getHttpServer())
-      .post('/api/v1/attendances/check-in')
+      .post(`/api/v1/attendances/${action}`)
       .set('Origin', origin)
       .set('Cookie', `dp_session=${token}`)
       .set('X-CSRF-Token', csrf)
@@ -153,6 +157,28 @@ describe('gateway attendance routes', () => {
     expect(calls[0]!.headers.cookie).toBeUndefined();
   });
 
+  it('forwards personal history query and only the resolved actor for either role', async () => {
+    for (const role of ['EMPLOYEE', 'HR_ADMIN'] as const) {
+      actor.role = role;
+      calls = [];
+      await request(app.getHttpServer())
+        .get(
+          '/api/v1/attendances/me?page=2&limit=5&from=2026-12-01&to=2026-12-18',
+        )
+        .set('Cookie', `dp_session=${token}`)
+        .set('X-Actor-Employee-Id', 'forged')
+        .expect(200, reply.body);
+      expect(calls[0]!.path).toBe(
+        '/internal/attendances/history?page=2&limit=5&from=2026-12-01&to=2026-12-18',
+      );
+      expect(calls[0]!.headers['x-actor-employee-id']).toBe(actor.employeeId);
+    }
+    await request(app.getHttpServer())
+      .get('/api/v1/attendances/me?from=a&from=b')
+      .set('Cookie', `dp_session=${token}`)
+      .expect(400);
+  });
+
   it('forwards the photo bytes unchanged with the trusted internal headers', async () => {
     reply = {
       status: 201,
@@ -175,6 +201,63 @@ describe('gateway attendance routes', () => {
     });
     for (const header of ['cookie', 'x-csrf-token', 'origin'])
       expect(call!.headers[header]).toBeUndefined();
+  });
+
+  it('forwards checkout bytes and returns the checkout receipt', async () => {
+    reply = {
+      status: 201,
+      body: {
+        attendanceId: key,
+        type: 'CHECK_OUT',
+        occurredAt: '2026-12-18T10:00:00Z',
+      },
+    };
+    await checkIn(jpeg, key.toUpperCase(), 'check-out').expect(201, reply.body);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      path: '/internal/attendances/check-out',
+      body: jpeg,
+      headers: {
+        'content-type': 'image/jpeg',
+        'idempotency-key': key,
+        'x-actor-employee-id': actor.employeeId,
+      },
+    });
+  });
+
+  it('validates checkout uploads before forwarding', async () => {
+    for (const response of [
+      await checkIn(null, key, 'check-out'),
+      await checkIn(jpeg, '', 'check-out'),
+      await checkIn(jpeg, 'not-a-uuid', 'check-out'),
+      await checkIn(jpeg, key, 'check-out').attach('photo', jpeg, 'second.jpg'),
+      await checkIn(jpeg, key, 'check-out').field('note', 'extra'),
+    ]) {
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ code: 'VALIDATION_FAILED' });
+    }
+    expect(
+      (await checkIn(Buffer.alloc(3 * 1024 * 1024 + 1), key, 'check-out'))
+        .status,
+    ).toBe(413);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('passes checkout conflicts through and maps storage failure to 503', async () => {
+    for (const code of [
+      'NOT_CHECKED_IN',
+      'ALREADY_CHECKED_OUT',
+      'IDEMPOTENCY_CONFLICT',
+    ]) {
+      reply = { status: 409, body: { code } };
+      expect(
+        (await checkIn(jpeg, key, 'check-out').expect(409)).body,
+      ).toMatchObject({ code });
+    }
+    reply = { status: 500, body: { message: 'storage unavailable' } };
+    expect(
+      (await checkIn(jpeg, key, 'check-out').expect(503)).body,
+    ).toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
   });
 
   it('requires CSRF before reading the upload', async () => {

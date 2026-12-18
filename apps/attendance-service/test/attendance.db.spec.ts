@@ -32,6 +32,7 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
   let employeeId: string;
   let photoDir: string;
   let photo: Buffer;
+  let photos: LocalPhotoStore;
   let clock = todayMorning;
 
   beforeAll(async () => {
@@ -44,7 +45,8 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
     process.env.PHOTO_DIR = photoDir;
     prisma = new PrismaService();
     await prisma.$connect();
-    service = new AttendanceService(prisma, new LocalPhotoStore(), () => clock);
+    photos = new LocalPhotoStore();
+    service = new AttendanceService(prisma, photos, () => clock);
     photo = await sharp({
       create: { width: 64, height: 48, channels: 3, background: '#2a6' },
     })
@@ -56,6 +58,7 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
     await rm(photoDir, { recursive: true, force: true });
   });
   beforeEach(async () => {
+    jest.restoreAllMocks();
     await prisma.$executeRawUnsafe('DELETE FROM attendance_evidences');
     await prisma.$executeRawUnsafe('DELETE FROM attendances');
     for (const file of await readdir(photoDir)) await rm(join(photoDir, file));
@@ -67,7 +70,16 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
   const checkIn = (now = clock, key = randomUUID(), bytes = photo) =>
     service.checkIn(employeeId, key, bytes, now);
 
+  const checkOut = (now = todayEvening, key = randomUUID(), bytes = photo) =>
+    service.checkOut(employeeId, key, bytes, now);
+
   const rows = () => prisma.attendance.findMany({ where: { employeeId } });
+  async function expectFilesMatchEvidence() {
+    const evidence = await prisma.attendanceEvidence.findMany();
+    expect((await files()).sort()).toEqual(
+      evidence.map((row) => `${row.storageKey}.jpg`).sort(),
+    );
+  }
   async function onlyRow() {
     const [row, ...rest] = await rows();
     expect(rest).toHaveLength(0);
@@ -85,21 +97,31 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
   });
 
   it('rejects checkout before check-in', async () => {
-    expect(await conflictCode(service.checkOut(employeeId, todayEvening))).toBe(
-      'NOT_CHECKED_IN',
-    );
+    expect(await conflictCode(checkOut(todayEvening))).toBe('NOT_CHECKED_IN');
     expect(await rows()).toHaveLength(0);
+    expect(await files()).toHaveLength(0);
   });
 
   it('rejects a second checkout and keeps the first time', async () => {
     await checkIn(todayMorning);
-    await service.checkOut(employeeId, todayEvening);
+    const result = await checkOut(todayEvening);
+    expect(result).toEqual({
+      attendanceId: (await onlyRow()).id,
+      type: 'CHECK_OUT',
+      occurredAt: todayEvening,
+    });
+    const evidence = await prisma.attendanceEvidence.findFirstOrThrow({
+      where: { type: 'CHECK_OUT' },
+    });
+    expect(await files()).toContain(`${evidence.storageKey}.jpg`);
+    expect(evidence.requestHash).toBe(
+      createHash('sha256').update('CHECK_OUT:').update(photo).digest('hex'),
+    );
     expect(
-      await conflictCode(
-        service.checkOut(employeeId, new Date('2026-12-18T11:00:00.000Z')),
-      ),
+      await conflictCode(checkOut(new Date('2026-12-18T11:00:00.000Z'))),
     ).toBe('ALREADY_CHECKED_OUT');
     expect((await onlyRow()).checkOutAt).toEqual(todayEvening);
+    expect(await files()).toHaveLength(2);
     expect(await service.today(employeeId, todayEvening)).toEqual({
       workDate: '2026-12-18',
       status: 'SELESAI',
@@ -125,14 +147,14 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
     }
     expect(await rows()).toHaveLength(1);
     expect(await files()).toHaveLength(1);
+    await expectFilesMatchEvidence();
   });
 
-  it('accepts exactly one of two concurrent checkouts', async () => {
+  it('accepts exactly one of ten concurrent checkouts', async () => {
     await checkIn(todayMorning);
-    const results = await Promise.allSettled([
-      service.checkOut(employeeId, todayEvening),
-      service.checkOut(employeeId, new Date('2026-12-18T10:00:00.001Z')),
-    ]);
+    const results = await Promise.allSettled(
+      Array.from({ length: 10 }, () => checkOut()),
+    );
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     const winner = results.find((r) => r.status === 'fulfilled');
     const rejected = results.find((r) => r.status === 'rejected');
@@ -143,7 +165,71 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
         }
       ).code,
     ).toBe('ALREADY_CHECKED_OUT');
-    expect((await onlyRow()).checkOutAt).toEqual(winner?.value.checkOutAt);
+    expect((await onlyRow()).checkOutAt).toEqual(winner?.value.occurredAt);
+    expect(
+      await prisma.attendanceEvidence.count({ where: { type: 'CHECK_OUT' } }),
+    ).toBe(1);
+    expect(await files()).toHaveLength(2);
+    await expectFilesMatchEvidence();
+  });
+
+  it('replays checkout, including after midnight, without another evidence or file', async () => {
+    await checkIn();
+    const key = randomUUID();
+    const first = await checkOut(todayEvening, key);
+    expect(await checkOut(todayEvening, key)).toEqual(first);
+    expect(await checkOut(new Date('2026-12-18T17:30:00Z'), key)).toEqual(
+      first,
+    );
+    expect(
+      await prisma.attendanceEvidence.count({ where: { type: 'CHECK_OUT' } }),
+    ).toBe(1);
+    expect(await files()).toHaveLength(2);
+  });
+
+  it('replays five concurrent identical checkouts to one evidence and file', async () => {
+    await checkIn();
+    const key = randomUUID();
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => checkOut(todayEvening, key)),
+    );
+    for (const result of results) expect(result).toEqual(results[0]);
+    expect(
+      await prisma.attendanceEvidence.count({ where: { type: 'CHECK_OUT' } }),
+    ).toBe(1);
+    expect(await files()).toHaveLength(2);
+    await expectFilesMatchEvidence();
+  });
+
+  it('replays checkout when the first key lookup misses a just-committed submission', async () => {
+    await checkIn();
+    const key = randomUUID();
+    const first = await checkOut(todayEvening, key);
+    jest
+      .spyOn(prisma.attendanceEvidence, 'findUnique')
+      .mockResolvedValueOnce(null);
+    expect(await checkOut(todayEvening, key)).toEqual(first);
+    await expectFilesMatchEvidence();
+  });
+
+  it('rejects a checkout key reused for another operation or changed bytes', async () => {
+    const key = randomUUID();
+    await checkIn(todayMorning, key);
+    expect(await conflictCode(checkOut(todayEvening, key))).toBe(
+      'IDEMPOTENCY_CONFLICT',
+    );
+    const outKey = randomUUID();
+    await checkOut(todayEvening, outKey);
+    expect(
+      await conflictCode(
+        checkOut(
+          todayEvening,
+          outKey,
+          Buffer.concat([photo, Buffer.from([0])]),
+        ),
+      ),
+    ).toBe('IDEMPOTENCY_CONFLICT');
+    expect(await files()).toHaveLength(2);
   });
 
   it('lets an open yesterday stay open while today starts a new session', async () => {
@@ -172,12 +258,11 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
     });
     // 00:30 WIB on the next business date.
     const afterMidnight = new Date('2026-12-17T17:30:00.000Z');
-    expect(
-      await conflictCode(service.checkOut(employeeId, afterMidnight)),
-    ).toBe('NOT_CHECKED_IN');
+    expect(await conflictCode(checkOut(afterMidnight))).toBe('NOT_CHECKED_IN');
     const yesterday = await onlyRow();
     expect(yesterday.checkInAt).toEqual(yesterdayMorning);
     expect(yesterday.checkOutAt).toBeNull();
+    expect(await files()).toHaveLength(1);
   });
 
   it('rejects checkout before check-in at the database level', async () => {
@@ -270,31 +355,122 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
     expect(await prisma.attendance.count()).toBe(1);
   });
 
-  it('leaves no row and no file when the transaction fails after the file write', async () => {
-    const transaction = prisma.$transaction.bind(prisma);
-    const spy = jest
-      .spyOn(prisma, '$transaction')
-      .mockImplementationOnce(
-        (run: (tx: Prisma.TransactionClient) => Promise<unknown>) =>
-          transaction((tx) =>
-            run(
-              new Proxy(tx, {
-                get: (target, property) =>
-                  property === 'attendanceEvidence'
-                    ? {
-                        create: () =>
-                          Promise.reject(new Error('forced evidence failure')),
-                      }
-                    : (Reflect.get(target, property) as unknown),
-              }),
-            ),
-          ),
+  it.each(['CHECK_IN', 'CHECK_OUT'] as const)(
+    'keeps the referenced photo after a lost %s commit response',
+    async (type) => {
+      if (type === 'CHECK_OUT') await checkIn();
+      const transaction = prisma.$transaction.bind(prisma);
+      jest
+        .spyOn(prisma, '$transaction')
+        .mockImplementationOnce(
+          async (run: (tx: Prisma.TransactionClient) => Promise<unknown>) => {
+            await transaction(run);
+            throw new Error('commit response lost');
+          },
+        );
+      const key = randomUUID();
+      const result = await (type === 'CHECK_IN'
+        ? checkIn(todayMorning, key)
+        : checkOut(todayEvening, key));
+      expect(result).toEqual({
+        attendanceId: (await onlyRow()).id,
+        type,
+        occurredAt: type === 'CHECK_IN' ? todayMorning : todayEvening,
+      });
+      const evidence = await prisma.attendanceEvidence.findUniqueOrThrow({
+        where: { idempotencyKey: key },
+      });
+      expect(await files()).toContain(`${evidence.storageKey}.jpg`);
+      expect(
+        await readFile(join(photoDir, `${evidence.storageKey}.jpg`)),
+      ).toBeTruthy();
+      expect(await files()).toHaveLength(type === 'CHECK_IN' ? 1 : 2);
+    },
+  );
+
+  it.each(['CHECK_IN', 'CHECK_OUT'] as const)(
+    'keeps the file if %s commit reconciliation itself fails',
+    async (type) => {
+      if (type === 'CHECK_OUT') await checkIn();
+      const before = (await files()).length;
+      const failure = new Error('uncertain commit');
+      jest.spyOn(prisma, '$transaction').mockRejectedValueOnce(failure);
+      jest
+        .spyOn(prisma.attendanceEvidence, 'findUnique')
+        .mockResolvedValueOnce(null)
+        .mockRejectedValueOnce(new Error('database unavailable'));
+      const log = jest
+        .spyOn(service['logger'], 'error')
+        .mockImplementation(() => undefined);
+      await expect(type === 'CHECK_IN' ? checkIn() : checkOut()).rejects.toBe(
+        failure,
       );
-    await expect(checkIn()).rejects.toThrow('forced evidence failure');
-    spy.mockRestore();
-    expect(await rows()).toHaveLength(0);
-    expect(await files()).toHaveLength(0);
-  });
+      expect(await files()).toHaveLength(before + 1);
+      expect(log).toHaveBeenCalledWith(
+        { storageKey: expect.any(String) as string },
+        'Photo commit reconciliation failed',
+      );
+    },
+  );
+
+  it.each(['CHECK_IN', 'CHECK_OUT'] as const)(
+    'does not write to the database if %s photo storage fails',
+    async (type) => {
+      if (type === 'CHECK_OUT') await checkIn();
+      const transaction = jest.spyOn(prisma, '$transaction');
+      jest
+        .spyOn(photos, 'put')
+        .mockRejectedValueOnce(new Error('storage unavailable'));
+      await expect(
+        type === 'CHECK_IN' ? checkIn() : checkOut(),
+      ).rejects.toThrow('storage unavailable');
+      expect(transaction).not.toHaveBeenCalled();
+      expect(await prisma.attendanceEvidence.count()).toBe(
+        type === 'CHECK_IN' ? 0 : 1,
+      );
+      expect(await files()).toHaveLength(type === 'CHECK_IN' ? 0 : 1);
+      if (type === 'CHECK_OUT') expect((await onlyRow()).checkOutAt).toBeNull();
+      else expect(await rows()).toHaveLength(0);
+    },
+  );
+
+  it.each(['CHECK_IN', 'CHECK_OUT'] as const)(
+    'rolls back %s and removes its file on a pre-commit failure',
+    async (type) => {
+      if (type === 'CHECK_OUT') await checkIn();
+      const transaction = prisma.$transaction.bind(prisma);
+      const spy = jest
+        .spyOn(prisma, '$transaction')
+        .mockImplementationOnce(
+          (run: (tx: Prisma.TransactionClient) => Promise<unknown>) =>
+            transaction((tx) =>
+              run(
+                new Proxy(tx, {
+                  get: (target, property) =>
+                    property === 'attendanceEvidence'
+                      ? {
+                          create: () =>
+                            Promise.reject(
+                              new Error('forced evidence failure'),
+                            ),
+                        }
+                      : (Reflect.get(target, property) as unknown),
+                }),
+              ),
+            ),
+        );
+      await expect(
+        type === 'CHECK_IN' ? checkIn() : checkOut(),
+      ).rejects.toThrow('forced evidence failure');
+      spy.mockRestore();
+      expect(await rows()).toHaveLength(type === 'CHECK_IN' ? 0 : 1);
+      expect(await files()).toHaveLength(type === 'CHECK_IN' ? 0 : 1);
+      expect(await prisma.attendanceEvidence.count()).toBe(
+        type === 'CHECK_IN' ? 0 : 1,
+      );
+      if (type === 'CHECK_OUT') expect((await onlyRow()).checkOutAt).toBeNull();
+    },
+  );
   it('batches only requested employees for today and lists available evidence types', async () => {
     await checkIn(yesterdayMorning);
     const current = await checkIn();

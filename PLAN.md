@@ -8,10 +8,10 @@
 
 | State | Current value |
 | --- | --- |
-| Completed | Phase 1 except 1.4; Phase 2; 3.1 attendance rules; 3.2 camera check-in with private evidence; 3.3 HR monitoring of today with the protected photo viewer (first demo) |
-| Next | 3.4: photo checkout, personal history, upload races and uncertain-commit reconciliation. 1.4 waits for the hosting decision |
+| Completed | Phase 1 except 1.4; Phase 2; Phase 3 (attendance rules, photo check-in and checkout, HR monitoring with protected photos, personal history, idempotent retries and commit reconciliation) |
+| Next | UI design pass (shared visual system from the reference dashboards, within docs/ui.md), then 4.1 employee CRUD. 1.4 waits for the hosting decision |
 | First demo | Employee signs in, takes a photo and HR sees the saved evidence |
-| Evidence | Root gates pass. `pnpm test:db` (16 tests) and `pnpm test:e2e` (18 tests) each passed twice on one stack. E2E: the employee checks in with the fake camera, HR finds the same time in Monitoring and in the photo caption; owner and HR receive the JPEG with `private, no-store`, another employee gets 404, an employee calling Monitoring gets 403 `FORBIDDEN`. A retry whose key lookup ran before the first commit now replays the original receipt (review fix, DB-tested). Screens checked at 1280 and 390 px |
+| Evidence | Phase 3 exit (V05–V08, V10): root gates pass; `pnpm test:db` (41 tests, real MySQL) and `pnpm test:e2e` (21 tests) each passed twice on one stack. Covered: one row per day, checkout before check-in, across midnight and twice rejected; ten concurrent check-ins or checkouts give one row, one evidence and one file; identical replays (also after midnight) return the original receipt; a changed photo or another owner gets 409; a commit that succeeded but reported failure keeps its photo and returns the receipt; failed writes and storage failures leave no row or file; HR sees the actual submission and both photos; history shows only the owner's rows. Camera recovery is covered with the fake device; a physical phone camera is not yet tested |
 | Open dependencies | Live MySQL and Redis providers, account limits, Vercel access and submission channel |
 
 ## How to use this plan
@@ -49,7 +49,7 @@
 - [x] **3.1 Attendance rules.** Write time-boundary tests, migrations and state derivation. Prevent duplicate sessions and checkout without check-in.
 - [x] **3.2 Evidence.** Connect the camera, retake and today's card to image validation, transactional check-in and private storage.
 - [x] **3.3 First demo.** Show today's check-in in an HR list. Open the protected photo and verify its timestamp against the employee view.
-- [ ] **3.4 Complete the journey.** Connect atomic checkout, personal history, idempotent retries and cleanup. Test concurrent uploads and failure recovery.
+- [x] **3.4 Complete the journey.** Connect atomic checkout, personal history, idempotent retries and cleanup. Test concurrent uploads and failure recovery.
 
 **Exit — V05–V08, V10.** HR sees the actual submission. A retry creates no extra record or file.
 

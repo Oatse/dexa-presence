@@ -17,10 +17,14 @@ export type Clock = () => Date;
 
 // A DATE column round-trips through Prisma as UTC midnight of that date.
 const dateColumn = (date: string) => new Date(`${date}T00:00:00.000Z`);
-const receipt = (attendanceId: string, occurredAt: Date) => ({
-  attendanceId,
-  type: 'CHECK_IN' as const,
-  occurredAt,
+type Action = 'CHECK_IN' | 'CHECK_OUT';
+const receipt = (
+  type: Action,
+  row: { id: string; checkInAt: Date; checkOutAt: Date | null },
+) => ({
+  attendanceId: row.id,
+  type,
+  occurredAt: type === 'CHECK_IN' ? row.checkInAt : row.checkOutAt!,
 });
 
 @Injectable()
@@ -33,39 +37,70 @@ export class AttendanceService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  async checkIn(
+  checkIn(employeeId: string, key: string, photo: Buffer, now = this.clock()) {
+    return this.submit('CHECK_IN', employeeId, key, photo, now);
+  }
+
+  checkOut(employeeId: string, key: string, photo: Buffer, now = this.clock()) {
+    return this.submit('CHECK_OUT', employeeId, key, photo, now);
+  }
+
+  private async submit(
+    type: Action,
     employeeId: string,
     idempotencyKey: string,
     photo: Buffer,
-    now = this.clock(),
+    now: Date,
   ) {
     const requestHash = createHash('sha256')
-      .update('CHECK_IN:')
+      .update(`${type}:`)
       .update(photo)
       .digest('hex');
     // Key first: a retry, even after midnight, must replay rather than re-evaluate eligibility.
-    const replayed = await this.replay(idempotencyKey, employeeId, requestHash);
+    const replayed = await this.replay(
+      idempotencyKey,
+      employeeId,
+      type,
+      requestHash,
+    );
     if (replayed) return replayed;
-    const date = dateColumn(workDate(now));
-    if (
-      await this.prisma.attendance.findUnique({
-        where: { employeeId_workDate: { employeeId, workDate: date } },
-      })
-    )
-      return this.alreadyCheckedIn(idempotencyKey, employeeId, requestHash);
+    const where = { employeeId, workDate: dateColumn(workDate(now)) };
+    const current = await this.prisma.attendance.findUnique({
+      where: { employeeId_workDate: where },
+    });
+    if (type === 'CHECK_IN' ? current : !current || current.checkOutAt)
+      return this.conflict(
+        idempotencyKey,
+        employeeId,
+        type,
+        requestHash,
+        where,
+      );
     const normalized = await normalizePhoto(photo);
     const fileHash = createHash('sha256').update(normalized).digest('hex');
     const storageKey = randomUUID();
     await this.photos.put(storageKey, normalized);
     try {
       const row = await this.prisma.$transaction(async (tx) => {
-        const attendance = await tx.attendance.create({
-          data: { employeeId, workDate: date, checkInAt: now },
-        });
+        let attendance;
+        if (type === 'CHECK_IN') {
+          attendance = await tx.attendance.create({
+            data: { ...where, checkInAt: now },
+          });
+        } else {
+          const { count } = await tx.attendance.updateMany({
+            where: { ...where, checkOutAt: null },
+            data: { checkOutAt: now },
+          });
+          if (count !== 1) throw new ConflictException();
+          attendance = await tx.attendance.findUniqueOrThrow({
+            where: { employeeId_workDate: where },
+          });
+        }
         await tx.attendanceEvidence.create({
           data: {
             attendanceId: attendance.id,
-            type: 'CHECK_IN',
+            type,
             storageKey,
             fileSize: normalized.length,
             idempotencyKey,
@@ -75,33 +110,77 @@ export class AttendanceService {
         });
         return attendance;
       });
-      return receipt(row.id, row.checkInAt);
+      return receipt(type, row);
     } catch (error) {
+      const knownConflict =
+        error instanceof ConflictException ||
+        (error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002');
+      if (!knownConflict) {
+        let committed;
+        try {
+          committed = await this.prisma.attendanceEvidence.findUnique({
+            where: { idempotencyKey },
+            include: { attendance: true },
+          });
+        } catch {
+          // shortcut: orphan sweep deferred to retention (6.2).
+          this.logger.error(
+            { storageKey },
+            'Photo commit reconciliation failed',
+          );
+          throw error;
+        }
+        if (committed?.storageKey === storageKey)
+          return receipt(committed.type, committed.attendance);
+      }
       await this.photos.remove(storageKey).catch((cleanup: unknown) => {
         this.logger.error({ err: cleanup, storageKey }, 'Orphan photo left');
       });
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        return this.alreadyCheckedIn(idempotencyKey, employeeId, requestHash);
-      }
+      if (knownConflict)
+        return this.conflict(
+          idempotencyKey,
+          employeeId,
+          type,
+          requestHash,
+          where,
+        );
       throw error;
     }
   }
 
   // A request with the same key may have committed since the first lookup; it wins over the conflict.
-  private async alreadyCheckedIn(
+  private async conflict(
     key: string,
     employeeId: string,
+    type: Action,
     requestHash: string,
+    where: { employeeId: string; workDate: Date },
   ) {
-    const winner = await this.replay(key, employeeId, requestHash);
+    const winner = await this.replay(key, employeeId, type, requestHash);
     if (winner) return winner;
-    throw new ConflictException({ code: 'ALREADY_CHECKED_IN' });
+    const row =
+      type === 'CHECK_OUT'
+        ? await this.prisma.attendance.findUnique({
+            where: { employeeId_workDate: where },
+          })
+        : null;
+    throw new ConflictException({
+      code:
+        type === 'CHECK_IN'
+          ? 'ALREADY_CHECKED_IN'
+          : row?.checkOutAt
+            ? 'ALREADY_CHECKED_OUT'
+            : 'NOT_CHECKED_IN',
+    });
   }
 
-  private async replay(key: string, employeeId: string, requestHash: string) {
+  private async replay(
+    key: string,
+    employeeId: string,
+    type: Action,
+    requestHash: string,
+  ) {
     const evidence = await this.prisma.attendanceEvidence.findUnique({
       where: { idempotencyKey: key },
       include: { attendance: true },
@@ -109,30 +188,11 @@ export class AttendanceService {
     if (!evidence) return null;
     if (
       evidence.attendance.employeeId !== employeeId ||
-      evidence.type !== 'CHECK_IN' ||
+      evidence.type !== type ||
       evidence.requestHash !== requestHash
     )
       throw new ConflictException({ code: 'IDEMPOTENCY_CONFLICT' });
-    return receipt(evidence.attendance.id, evidence.attendance.checkInAt);
-  }
-
-  checkOut(employeeId: string, now = this.clock()) {
-    const where = { employeeId, workDate: dateColumn(workDate(now)) };
-    return this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.attendance.updateMany({
-        where: { ...where, checkOutAt: null },
-        data: { checkOutAt: now },
-      });
-      const row = await tx.attendance.findUnique({
-        where: { employeeId_workDate: where },
-      });
-      // An open row here means its check-in committed after this update ran.
-      if (count === 0 || !row)
-        throw new ConflictException({
-          code: row?.checkOutAt ? 'ALREADY_CHECKED_OUT' : 'NOT_CHECKED_IN',
-        });
-      return row;
-    });
+    return receipt(type, evidence.attendance);
   }
 
   async todayBatch(employeeIds: string[], now = this.clock()) {

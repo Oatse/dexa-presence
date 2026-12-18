@@ -59,10 +59,13 @@ beforeEach(() => {
   });
 });
 
-function mount(onClose = vi.fn()) {
+function mount(
+  onClose = vi.fn(),
+  action: 'check-in' | 'check-out' = 'check-in',
+) {
   const view = render(
     <QueryClientProvider client={queryClient}>
-      <CameraCapture onClose={onClose} />
+      <CameraCapture action={action} onClose={onClose} />
     </QueryClientProvider>,
   );
   return { ...view, onClose };
@@ -157,6 +160,54 @@ describe('CameraCapture', () => {
     expect(third.key).not.toBe(first!.key);
     expect(await third.photo.text()).toBe('jpeg-2');
   });
+
+  it('posts checkout and retries the same captured bytes and key', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ...receipt, type: 'CHECK_OUT' }), {
+          status: 201,
+        }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    const { onClose } = mount(vi.fn(), 'check-out');
+    expect(screen.getByRole('dialog', { name: 'Absen Pulang' })).toBeTruthy();
+    await takePhoto();
+    await userEvent.click(screen.getByRole('button', { name: 'Kirim' }));
+    await screen.findByText(/Tidak dapat terhubung/);
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Coba kirim lagi' }),
+    );
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    const [first, second] = fetchMock.mock.calls.map(sent);
+    expect(first!.path).toBe('/api/v1/attendances/check-out');
+    expect(second!.path).toBe(first!.path);
+    expect(second!.key).toBe(first!.key);
+    expect(await second!.photo.text()).toBe(await first!.photo.text());
+    expect(getUserMedia).toHaveBeenCalledOnce();
+  });
+
+  it.each(['ALREADY_CHECKED_IN', 'ALREADY_CHECKED_OUT', 'NOT_CHECKED_IN'])(
+    'closes when the server reports %s',
+    async (code) => {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValue(
+            new Response(JSON.stringify({ code }), { status: 409 }),
+          ),
+      );
+      const { onClose } = mount(
+        vi.fn(),
+        code === 'ALREADY_CHECKED_IN' ? 'check-in' : 'check-out',
+      );
+      await takePhoto();
+      await userEvent.click(screen.getByRole('button', { name: 'Kirim' }));
+      await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    },
+  );
 
   it('disables submit while the request is pending', async () => {
     vi.stubGlobal(

@@ -76,4 +76,14 @@ export class AttendanceController {
       throw new BadRequestException({ code: 'VALIDATION_FAILED' });
     return this.attendance.checkIn(required(actor), required(key), photo);
   }
+  @Post('check-out')
+  checkOut(
+    @Headers('x-actor-employee-id') actor?: string,
+    @Headers('idempotency-key') key?: string,
+    @Body() photo?: unknown,
+  ) {
+    if (!Buffer.isBuffer(photo) || !photo.length)
+      throw new BadRequestException({ code: 'VALIDATION_FAILED' });
+    return this.attendance.checkOut(required(actor), required(key), photo);
+  }
 }

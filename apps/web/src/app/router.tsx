@@ -6,7 +6,7 @@ import { AppShell } from '../layouts/AppShell';
 import { LoginPage } from '../features/auth/LoginPage';
 import { ForcedPasswordPage } from '../features/auth/ForcedPasswordPage';
 import { ProfilePage } from '../features/profile/ProfilePage';
-import { HistoryPage } from '../features/attendance/AttendancePages';
+import { HistoryPage } from '../features/attendance/HistoryPage';
 import { HomePage } from '../features/attendance/HomePage';
 import { EmployeesPage } from '../features/employees/EmployeesPage';
 import { MonitoringPage } from '../features/monitoring/MonitoringPage';

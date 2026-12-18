@@ -68,6 +68,8 @@ function mysql(service: 'WORKFORCE' | 'ATTENDANCE', statement: string) {
   ]);
 }
 export const sql = (statement: string) => mysql('WORKFORCE', statement);
+export const attendanceSql = (statement: string) =>
+  mysql('ATTENDANCE', statement);
 export const photoCount = () =>
   Number(
     compose([

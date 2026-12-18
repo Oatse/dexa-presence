@@ -16,7 +16,7 @@ test.beforeEach(() => {
 });
 test.afterEach(restoreSeed);
 
-test('employee checks in from Beranda with a camera photo on mobile', async ({
+test('employee checks in and out from Beranda with a camera photo on mobile', async ({
   browser,
 }) => {
   const context = await browser.newContext({
@@ -79,7 +79,7 @@ test('employee checks in from Beranda with a camera photo on mobile', async ({
       await expect(
         employeeRow.getByText(employeeTime, { exact: true }),
       ).toBeVisible();
-      await employeeRow.getByRole('button', { name: 'Lihat foto' }).click();
+      await employeeRow.getByRole('button', { name: 'Foto masuk' }).click();
       const viewer = hr.getByRole('dialog', { name: 'Foto absensi' });
       const image = viewer.getByRole('img');
       await expect(image).toBeVisible();
@@ -105,6 +105,23 @@ test('employee checks in from Beranda with a camera photo on mobile', async ({
     } finally {
       await hrContext.close();
     }
+
+    await card.getByRole('button', { name: 'Absen Pulang' }).click();
+    const checkoutDialog = page.getByRole('dialog', { name: 'Absen Pulang' });
+    await checkoutDialog.getByRole('button', { name: 'Ambil foto' }).click();
+    await page.getByRole('button', { name: 'Kirim' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(
+      page.getByText(/^Absen pulang tercatat pukul \d\d:\d\d WIB\.$/),
+    ).toBeVisible();
+    await expect(card.getByText('Selesai', { exact: true })).toBeVisible();
+    await expect(card.getByText(/^\d\d:\d\d WIB$/)).toHaveCount(2);
+    await expect(
+      card.getByText(employeeTime, { exact: true }).first(),
+    ).toBeVisible();
+    await expect(card.getByRole('button', { name: /Absen/ })).toHaveCount(0);
+    await expect(card.getByText(/^\d+ j \d+ m$/)).toBeVisible();
+    expect(photoCount()).toBe(2);
   } finally {
     await context.close();
   }

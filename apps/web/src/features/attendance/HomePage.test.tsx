@@ -37,10 +37,14 @@ describe('HomePage', () => {
     expect(screen.queryByRole('button', { name: 'Absen Masuk' }) !== null).toBe(
       status === 'BELUM_ABSEN',
     );
+    expect(
+      screen.queryByRole('button', { name: 'Absen Pulang' }) !== null,
+    ).toBe(status === 'SEDANG_BEKERJA');
+    if (status === 'SELESAI')
+      expect(screen.getByText('17:35 WIB')).toBeTruthy();
     if (status !== 'BELUM_ABSEN')
       expect(screen.getByText('08:05 WIB')).toBeTruthy();
-    if (status === 'SELESAI')
-      expect(screen.getByText('9 jam 30 menit')).toBeTruthy();
+    if (status === 'SELESAI') expect(screen.getByText('9 j 30 m')).toBeTruthy();
   });
 
   it('offers a retry when today cannot be loaded', async () => {

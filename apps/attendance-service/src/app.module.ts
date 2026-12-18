@@ -1,3 +1,5 @@
+import { HistoryController } from './modules/attendance/history.controller';
+import { HistoryService } from './modules/attendance/history.service';
 import {
   DynamicModule,
   MiddlewareConsumer,
@@ -29,10 +31,11 @@ export class AppModule implements NestModule {
     return {
       module: AppModule,
       imports: [LoggerModule.forRoot(logging)],
-      controllers: [HealthController, AttendanceController],
+      controllers: [HealthController, AttendanceController, HistoryController],
       providers: [
         PrismaService,
         AttendanceService,
+        HistoryService,
         LocalPhotoStore,
         { provide: CLOCK, useValue: () => new Date() },
         {
@@ -47,9 +50,11 @@ export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     consumer
       .apply(raw({ type: 'image/jpeg', limit: MAX_PHOTO_BYTES }))
-      .forRoutes({
-        path: 'internal/attendances/check-in',
-        method: RequestMethod.POST,
-      });
+      .forRoutes(
+        ...['check-in', 'check-out'].map((action) => ({
+          path: `internal/attendances/${action}`,
+          method: RequestMethod.POST,
+        })),
+      );
   }
 }

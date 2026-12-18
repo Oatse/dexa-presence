@@ -31,6 +31,11 @@ export interface CheckInReceipt {
   occurredAt: string;
 }
 
+export type CheckOutReceipt = Omit<CheckInReceipt, 'type'> & {
+  type: 'CHECK_OUT';
+};
+export type AttendanceReceipt = CheckInReceipt | CheckOutReceipt;
+
 export interface Paginated<T> {
   data: T[];
   meta: { page: number; limit: number; total: number; totalPages: number };
@@ -59,4 +64,14 @@ export interface MonitoringTodayResponse extends Paginated<MonitoringTodayRow> {
 export interface AttendanceTodayBatch {
   workDate: string;
   rows: Omit<MonitoringTodayRow, 'nik' | 'fullName' | 'department'>[];
+}
+
+export interface AttendanceHistoryItem extends AttendanceToday {
+  attendanceId: string;
+  checkInAt: string;
+  evidence: ('CHECK_IN' | 'CHECK_OUT')[];
+}
+
+export interface AttendanceHistoryResponse extends Paginated<AttendanceHistoryItem> {
+  range: { from: string; to: string };
 }

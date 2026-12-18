@@ -9,7 +9,7 @@ import type {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '../../lib/api';
 import { MonitoringPage } from './MonitoringPage';
-import { EvidenceViewer } from './EvidenceViewer';
+import { EvidenceViewer } from '../../components/shared/EvidenceViewer';
 
 const row: MonitoringTodayRow = {
   employeeId: 'employee',
@@ -41,6 +41,7 @@ const response: MonitoringTodayResponse = {
       fullName: 'Finished Employee',
       status: 'SELESAI',
       checkOutAt: '2026-12-18T10:30:00.000Z',
+      evidence: ['CHECK_IN', 'CHECK_OUT'],
     },
   ],
   workDate: '2026-12-18',
@@ -80,9 +81,20 @@ describe('MonitoringPage', () => {
     expect(within(table).getAllByText('08:05 WIB')).toHaveLength(2);
     expect(within(table).getByText('17:30 WIB')).toBeTruthy();
     expect(
-      within(table).getAllByRole('button', { name: 'Lihat foto' }),
+      within(table).getAllByRole('button', { name: 'Foto masuk' }),
     ).toHaveLength(2);
+    expect(
+      within(table).getAllByRole('button', { name: 'Foto pulang' }),
+    ).toHaveLength(1);
     expect(screen.getByText('Jumat, 18 Desember 2026')).toBeTruthy();
+    const card = screen.getByRole('article', { name: 'Finished Employee' });
+    expect(
+      within(card).getByRole('button', { name: 'Foto masuk' }),
+    ).toBeTruthy();
+    expect(
+      within(card).getByRole('button', { name: 'Foto pulang' }),
+    ).toBeTruthy();
+
     await userEvent.click(screen.getByRole('button', { name: 'Berikutnya' }));
     expect(screen.getByTestId('location').textContent).toBe('?halaman=2');
     await waitFor(() =>
@@ -145,7 +157,15 @@ describe('EvidenceViewer', () => {
       }),
     );
     const close = vi.fn();
-    const { unmount } = render(<EvidenceViewer row={row} onClose={close} />);
+    const { unmount } = render(
+      <EvidenceViewer
+        attendanceId="attendance"
+        type="CHECK_IN"
+        title="Foto absensi"
+        caption="Synthetic Employee · Masuk 08:05 WIB"
+        onClose={close}
+      />,
+    );
     expect((await screen.findByRole('img')).getAttribute('src')).toBe(
       'blob:synthetic',
     );
@@ -165,6 +185,45 @@ describe('EvidenceViewer', () => {
     expect(revoke).toHaveBeenCalledWith('blob:synthetic');
   });
 
+  it('requests checkout evidence and retries transient errors with the translated message', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ code: 'UPSTREAM_UNAVAILABLE' }), {
+          status: 503,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ code: 'NOT_FOUND' }), { status: 404 }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <EvidenceViewer
+        attendanceId="attendance"
+        type="CHECK_OUT"
+        title="Foto pulang"
+        caption="Pulang 17:30 WIB"
+        onClose={() => undefined}
+      />,
+    );
+    expect(
+      await screen.findByText(
+        'Layanan sedang tidak tersedia. Coba lagi sebentar lagi.',
+      ),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Coba lagi' }));
+    expect(
+      await screen.findByText(
+        'Foto tidak tersedia. Foto mungkin sudah kedaluwarsa atau dihapus.',
+      ),
+    ).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/attendances/attendance/evidences/check-out',
+      expect.anything(),
+    );
+  });
+
   it('shows unavailable for a 404 and never makes an object URL', async () => {
     vi.stubGlobal(
       'fetch',
@@ -174,8 +233,20 @@ describe('EvidenceViewer', () => {
         ),
       ),
     );
-    render(<EvidenceViewer row={row} onClose={() => undefined} />);
-    expect(await screen.findByText('Foto tidak tersedia.')).toBeTruthy();
+    render(
+      <EvidenceViewer
+        attendanceId="attendance"
+        type="CHECK_IN"
+        title="Foto absensi"
+        caption="Synthetic Employee · Masuk 08:05 WIB"
+        onClose={() => undefined}
+      />,
+    );
+    expect(
+      await screen.findByText(
+        'Foto tidak tersedia. Foto mungkin sudah kedaluwarsa atau dihapus.',
+      ),
+    ).toBeTruthy();
     expect(screen.queryByRole('img')).toBeNull();
   });
 });

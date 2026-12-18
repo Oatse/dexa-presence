@@ -10,7 +10,7 @@
 | `apps/web/src/components/{ui,shared}` | Primitives, form error, error state, password field (built); table and dialog next | 2.3, 4.4 |
 | `apps/web/src/features/{auth,profile}`, `src/lib` | Login, forced change, profile, logout, API client and error copy (built) | 2.3 |
 | `apps/web/src/features/employees` | Employee directory screens | 4.1–4.2 |
-| `apps/web/src/features/attendance` | Beranda card and camera capture (built); history and evidence viewer next | 3.2–3.4 |
+| `apps/web/src/features/attendance` | Beranda card, camera capture for both actions, Riwayat (built) | 3.2–3.4 |
 | `apps/web/src/features/monitoring` | Today's monitoring table and evidence viewer (built); summary and history tabs next | 3.3, 4.3 |
 | `apps/api-gateway/src/{common,clients,modules}` | Config, problem filter, logging, internal HTTP client, `/health` (built); controllers, guards and OpenAPI next | 1.3 |
 | `apps/{workforce,attendance}-service/src/common` | Env config, internal token guard, request-ID logging | 1.3 |
@@ -19,7 +19,7 @@
 | `apps/api-gateway/src/common/{session,rate-limit}.guard.ts`, `src/modules/auth` | Cookie, CSRF, request limits, public auth routes (built) | 2.2 |
 | `packages/contracts` | Types-only auth shapes shared by Gateway and Workforce (built) | 2.2 |
 | `apps/workforce-service/src/modules/{employees,departments}` | Directory, lifecycle and provisioning transaction | 2.1, 4.1 |
-| `apps/attendance-service/src/modules/attendance` | Date and status rules, race-safe check-in/out, photo check-in with idempotent replay (built); reporting queries next | 3.1, 3.4 |
+| `apps/attendance-service/src/modules/attendance` | Date and status rules, photo check-in and checkout with idempotent replay and commit reconciliation, personal history (built); HR reporting queries next | 3.1–3.4, 4.3 |
 | `apps/attendance-service/src/modules/attendance/photo.ts`, `src/modules/storage` | JPEG validation and re-encoding, private local photo store (built); retention next | 3.2, 6.2 |
 | `apps/workforce-service/{prisma,prisma.config.ts}`, `src/prisma.service.ts` | Workforce schema, migrations, create-only seed, fixture IDs (built) | 2.1 |
 | `apps/attendance-service/prisma` | Attendance schema and migrations (built; no seed) | 3.1 |

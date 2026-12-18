@@ -34,8 +34,8 @@ async function signIn(
   ...credentials: [identifier?: string, password?: string]
 ) {
   const { csrfToken } = await actor(await login(request, ...credentials));
-  return (buffer: Buffer, key: string = randomUUID()) =>
-    request.post('/api/v1/attendances/check-in', {
+  return (buffer: Buffer, key: string = randomUUID(), action = 'check-in') =>
+    request.post(`/api/v1/attendances/${action}`, {
       headers: {
         Origin: baseURL,
         'X-CSRF-Token': csrfToken,
@@ -135,4 +135,52 @@ test('rejects oversized, non-JPEG and missing uploads without storing files', as
     await request.get('/api/v1/attendances/me/today')
   ).json()) as AttendanceToday;
   expect(today.status).toBe('BELUM_ABSEN');
+});
+
+test('checkout requires check-in, stores evidence and replays the original receipt', async ({
+  request,
+}) => {
+  const submit = await signIn(request);
+  await problem(
+    await submit(synthetic, randomUUID(), 'check-out'),
+    409,
+    'NOT_CHECKED_IN',
+  );
+  expect(photoCount()).toBe(0);
+  const checkIn = await submit(synthetic);
+  expect(checkIn.status()).toBe(201);
+  const entered = (await checkIn.json()) as CheckInReceipt;
+  const key = randomUUID();
+  const out = await submit(synthetic, key, 'check-out');
+  expect(out.status()).toBe(201);
+  const receipt = (await out.json()) as {
+    attendanceId: string;
+    type: string;
+    occurredAt: string;
+  };
+  expect(receipt).toEqual({
+    attendanceId: entered.attendanceId,
+    type: 'CHECK_OUT',
+    occurredAt: expect.any(String),
+  });
+  expect(Date.parse(receipt.occurredAt)).toBeGreaterThanOrEqual(
+    Date.parse(entered.occurredAt),
+  );
+  const replay = await submit(synthetic, key, 'check-out');
+  expect(replay.status()).toBe(201);
+  expect(await replay.json()).toEqual(receipt);
+  await problem(
+    await submit(synthetic, randomUUID(), 'check-out'),
+    409,
+    'ALREADY_CHECKED_OUT',
+  );
+  expect(photoCount()).toBe(2);
+  const today = (await (
+    await request.get('/api/v1/attendances/me/today')
+  ).json()) as AttendanceToday;
+  expect(today).toMatchObject({
+    status: 'SELESAI',
+    checkInAt: entered.occurredAt,
+    checkOutAt: receipt.occurredAt,
+  });
 });

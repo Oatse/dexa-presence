@@ -11,7 +11,7 @@ import { Skeleton } from '../../components/ui/skeleton';
 import { ErrorState } from '../../components/shared/ErrorState';
 import { StatusBadge } from '../../components/shared/StatusBadge';
 import { wibDate, wibTime } from '../attendance/wib';
-import { EvidenceViewer } from './EvidenceViewer';
+import { EvidenceViewer } from '../../components/shared/EvidenceViewer';
 
 const time = (value: string | null) => (value ? `${wibTime(value)} WIB` : '—');
 
@@ -19,7 +19,10 @@ export function MonitoringPage() {
   const [params, setParams] = useSearchParams();
   const value = Number(params.get('halaman') ?? 1);
   const page = Number.isSafeInteger(value) && value > 0 ? value : 1;
-  const [selected, setSelected] = useState<MonitoringTodayRow>();
+  const [selected, setSelected] = useState<{
+    row: MonitoringTodayRow;
+    type: 'CHECK_IN' | 'CHECK_OUT';
+  }>();
   const today = useQuery({
     queryKey: ['monitoring', 'today', page],
     queryFn: ({ signal }) =>
@@ -29,10 +32,18 @@ export function MonitoringPage() {
     refetchOnWindowFocus: 'always',
   });
   const photo = (row: MonitoringTodayRow) =>
-    row.evidence.includes('CHECK_IN') ? (
-      <Button variant="secondary" onClick={() => setSelected(row)}>
-        Lihat foto
-      </Button>
+    row.evidence.length ? (
+      <div className="flex flex-wrap gap-2">
+        {row.evidence.map((type) => (
+          <Button
+            key={type}
+            variant="secondary"
+            onClick={() => setSelected({ row, type })}
+          >
+            {type === 'CHECK_IN' ? 'Foto masuk' : 'Foto pulang'}
+          </Button>
+        ))}
+      </div>
     ) : (
       '—'
     );
@@ -135,7 +146,7 @@ export function MonitoringPage() {
                           <dd>{time(row.checkOutAt)}</dd>
                         </div>
                       </dl>
-                      {row.evidence.includes('CHECK_IN') && photo(row)}
+                      {photo(row)}
                     </article>
                   ))}
                 </div>
@@ -168,8 +179,11 @@ export function MonitoringPage() {
       </div>
       {selected && (
         <EvidenceViewer
-          key={selected.attendanceId}
-          row={selected}
+          key={`${selected.row.attendanceId}-${selected.type}`}
+          attendanceId={selected.row.attendanceId!}
+          type={selected.type}
+          title="Foto absensi"
+          caption={`${selected.row.fullName} · ${selected.type === 'CHECK_IN' ? 'Masuk' : 'Pulang'} ${time(selected.type === 'CHECK_IN' ? selected.row.checkInAt : selected.row.checkOutAt)} · ${wibDate(new Date(selected.row.checkInAt!))}`}
           onClose={() => setSelected(undefined)}
         />
       )}

@@ -20,7 +20,12 @@ import { GATEWAY_CONFIG, GatewayConfig } from '../common/config';
 export const attendanceProblems: Record<number, string[]> = {
   400: ['VALIDATION_FAILED'],
   404: ['NOT_FOUND'],
-  409: ['ALREADY_CHECKED_IN', 'IDEMPOTENCY_CONFLICT'],
+  409: [
+    'ALREADY_CHECKED_IN',
+    'NOT_CHECKED_IN',
+    'ALREADY_CHECKED_OUT',
+    'IDEMPOTENCY_CONFLICT',
+  ],
   413: ['IMAGE_TOO_LARGE'],
   415: ['UNSUPPORTED_IMAGE'],
 };

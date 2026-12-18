@@ -46,7 +46,11 @@ describe('attendance internal boundary', () => {
       imports: [AppModule.register(), ProbeModule],
     })
       .overrideProvider(PrismaService)
-      .useValue({ $queryRaw: query, attendance: { findUnique, findMany } })
+      .useValue({
+        $queryRaw: query,
+        attendance: { findUnique, findMany },
+        attendanceEvidence: { findUnique: jest.fn().mockResolvedValue(null) },
+      })
       .compile();
     app = module.createNestApplication<INestApplication<Server>>();
     await app.init();
@@ -168,6 +172,33 @@ describe('attendance internal boundary', () => {
       .set('X-Actor-Employee-Id', actor)
       .expect(401);
   });
+  it.each(['check-in', 'check-out'])(
+    'parses raw JPEGs and requires submission fields for %s',
+    async (action) => {
+      const post = () =>
+        request(app.getHttpServer())
+          .post(`/internal/attendances/${action}`)
+          .set('X-Internal-Token', secret)
+          .set('Content-Type', 'image/jpeg');
+      await post()
+        .set('Idempotency-Key', randomUUID())
+        .send(Buffer.from([0xff, 0xd8, 0xff]))
+        .expect(400);
+      await post()
+        .set('X-Actor-Employee-Id', randomUUID())
+        .send(Buffer.from([0xff, 0xd8, 0xff]))
+        .expect(400);
+      const parsed = await post()
+        .set('X-Actor-Employee-Id', randomUUID())
+        .set('Idempotency-Key', randomUUID())
+        .send(Buffer.from([0xff, 0xd8, 0xff]));
+      expect(parsed.status).toBe(action === 'check-in' ? 415 : 409);
+      expect(parsed.body).toMatchObject({
+        code: action === 'check-in' ? 'UNSUPPORTED_IMAGE' : 'NOT_CHECKED_IN',
+      });
+    },
+  );
+
   it('requires a bounded UUID array for the internal today batch', async () => {
     const batch = (body: object) =>
       request(app.getHttpServer())

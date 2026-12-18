@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { toast } from 'sonner';
-import type { CheckInReceipt } from '@dexa/contracts';
+import type { AttendanceReceipt } from '@dexa/contracts';
 import { api, ApiError } from '../../../lib/api';
 import { errorMessage } from '../../../lib/errors';
 import { Button } from '../../../components/ui/button';
@@ -22,7 +22,13 @@ const guidance: Record<CameraError, string> = {
 
 type Shot = { blob: Blob; url: string; key: string };
 
-export function CameraCapture({ onClose }: { onClose: () => void }) {
+export function CameraCapture({
+  action,
+  onClose,
+}: {
+  action: 'check-in' | 'check-out';
+  onClose: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const camera = useCamera();
   const { start } = camera;
@@ -34,7 +40,7 @@ export function CameraCapture({ onClose }: { onClose: () => void }) {
     mutationFn: ({ blob, key }: Shot) => {
       const body = new FormData();
       body.append('photo', blob, 'absen.jpg');
-      return api<CheckInReceipt>('/attendances/check-in', {
+      return api<AttendanceReceipt>(`/attendances/${action}`, {
         method: 'POST',
         body,
         headers: { 'Idempotency-Key': key },
@@ -42,14 +48,21 @@ export function CameraCapture({ onClose }: { onClose: () => void }) {
     },
     onSuccess: (receipt) => {
       toast.success(
-        `Absen masuk tercatat pukul ${wibTime(receipt.occurredAt)} WIB.`,
+        `Absen ${action === 'check-in' ? 'masuk' : 'pulang'} tercatat pukul ${wibTime(receipt.occurredAt)} WIB.`,
       );
       void queryClient.invalidateQueries({ queryKey: ['attendance'] });
       onClose();
     },
     onError: (error) => {
-      // Another tab or device already checked in: retrying cannot succeed.
-      if (error instanceof ApiError && error.code === 'ALREADY_CHECKED_IN') {
+      // Another tab or a changed business date can make this capture ineligible.
+      if (
+        error instanceof ApiError &&
+        [
+          'ALREADY_CHECKED_IN',
+          'ALREADY_CHECKED_OUT',
+          'NOT_CHECKED_IN',
+        ].includes(error.code)
+      ) {
         toast.error(errorMessage(error));
         void queryClient.invalidateQueries({ queryKey: ['attendance'] });
         onClose();
@@ -101,7 +114,11 @@ export function CameraCapture({ onClose }: { onClose: () => void }) {
       <div className="flex h-full flex-col gap-4 p-5">
         <div className="flex items-center justify-between">
           <h2 id="camera-title" className="text-lg font-semibold">
-            {shot ? 'Periksa foto' : 'Absen Masuk'}
+            {shot
+              ? 'Periksa foto'
+              : action === 'check-in'
+                ? 'Absen Masuk'
+                : 'Absen Pulang'}
           </h2>
           <Button
             variant="secondary"

@@ -1,3 +1,4 @@
+import { HistoryController } from './modules/attendance/history.controller';
 import { HttpModule } from '@nestjs/axios';
 import { DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
@@ -29,6 +30,7 @@ export class AppModule {
         HealthController,
         AuthController,
         AttendanceController,
+        HistoryController,
         MonitoringController,
       ],
       providers: [
