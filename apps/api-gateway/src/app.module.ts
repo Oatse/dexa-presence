@@ -1,3 +1,4 @@
+import { EmployeesController } from './modules/employees/employees.controller';
 import { HistoryController } from './modules/attendance/history.controller';
 import { HttpModule } from '@nestjs/axios';
 import { DynamicModule, Module } from '@nestjs/common';
@@ -32,6 +33,7 @@ export class AppModule {
         AttendanceController,
         HistoryController,
         MonitoringController,
+        EmployeesController,
       ],
       providers: [
         { provide: GATEWAY_CONFIG, useValue: config },

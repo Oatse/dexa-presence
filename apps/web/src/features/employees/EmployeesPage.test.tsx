@@ -1,0 +1,422 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  within,
+  fireEvent,
+} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import type { Department, Employee, EmployeeCreated } from '@dexa/contracts';
+import { toast } from 'sonner';
+import { queryClient } from '../../lib/api';
+import { EmployeesPage } from './EmployeesPage';
+
+const department: Department = {
+  id: '00000000-0000-4000-8000-000000000001',
+  code: 'ENG',
+  name: 'Teknologi',
+};
+const employee: Employee = {
+  id: 'employee-id',
+  nik: 'EMP-000042',
+  fullName: 'Karyawan Uji',
+  workEmail: 'uji@example.com',
+  department,
+  jobTitle: 'Engineer',
+  joinDate: '2026-12-01',
+  status: 'ACTIVE',
+  role: 'EMPLOYEE',
+  deactivatedAt: null,
+};
+const credentials: EmployeeCreated = {
+  employee,
+  temporaryPassword: 'Synthetic-Temporary-42!',
+};
+const json = (value: unknown, status = 200) =>
+  new Response(JSON.stringify(value), { status });
+function mockApi(
+  rows: Employee[] = [employee],
+  mutation: (path: string, options: RequestInit) => Promise<Response> = () =>
+    Promise.resolve(json(credentials, 201)),
+) {
+  const fetchMock = vi.fn(async (path: string, options: RequestInit = {}) => {
+    if (options.method && options.method !== 'GET')
+      return mutation(path, options);
+    if (path === '/api/v1/departments') return json([department]);
+    return json({
+      data: rows,
+      meta: { page: 1, limit: 20, total: rows.length, totalPages: 3 },
+    });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+function Location() {
+  return <output aria-label="Lokasi">{useLocation().search}</output>;
+}
+function show(path = '/karyawan') {
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}>
+        <EmployeesPage />
+        <Location />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+async function row() {
+  return within(await screen.findByRole('table')).getAllByRole('row')[1]!;
+}
+async function createForm() {
+  await screen.findByRole('table');
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Tambah karyawan' }),
+  );
+  return screen.getByRole('dialog', { name: 'Tambah karyawan' });
+}
+async function fill(dialog: HTMLElement) {
+  await userEvent.type(
+    within(dialog).getByLabelText('Nama lengkap'),
+    '  Karyawan Baru  ',
+  );
+  await userEvent.type(
+    within(dialog).getByLabelText('Email kerja'),
+    '  baru@example.com  ',
+  );
+  await userEvent.selectOptions(
+    within(dialog).getByLabelText('Departemen'),
+    department.id,
+  );
+  await userEvent.type(
+    within(dialog).getByLabelText('Jabatan'),
+    '  Developer  ',
+  );
+  fireEvent.change(within(dialog).getByLabelText('Tanggal bergabung'), {
+    target: { value: '2026-12-18' },
+  });
+}
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
+  };
+});
+afterEach(() => vi.restoreAllMocks());
+
+it('renders the directory and sends URL filters, submitting search only on Enter and resetting pages', async () => {
+  const fetchMock = mockApi();
+  show(`/karyawan?q=Uji&departemen=${department.id}&status=ALL&halaman=2`);
+  const table = await screen.findByRole('table');
+  for (const text of [
+    'Karyawan Uji',
+    'EMP-000042',
+    'uji@example.com',
+    'Teknologi',
+    'Engineer',
+    '1 Desember 2026',
+    'Aktif',
+  ])
+    expect(within(table).getByText(text)).toBeTruthy();
+  expect(fetchMock).toHaveBeenCalledWith(
+    `/api/v1/employees?status=ALL&page=2&limit=20&q=Uji&departmentId=${department.id}`,
+    expect.anything(),
+  );
+  const count = fetchMock.mock.calls.length;
+  await userEvent.clear(screen.getByLabelText('Cari'));
+  await userEvent.type(screen.getByLabelText('Cari'), 'baru');
+  expect(fetchMock.mock.calls.length).toBe(count);
+  await userEvent.type(screen.getByLabelText('Cari'), '{Enter}');
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/v1/employees?status=ALL&page=1&limit=20&q=baru&departmentId=${department.id}`,
+      expect.anything(),
+    ),
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Berikutnya' }));
+  expect(screen.getByLabelText('Lokasi').textContent).toContain('halaman=2');
+  await userEvent.selectOptions(screen.getByLabelText('Status'), 'INACTIVE');
+  expect(screen.getByLabelText('Lokasi').textContent).not.toContain('halaman');
+  await userEvent.selectOptions(screen.getByLabelText('Departemen'), '');
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/employees?status=INACTIVE&page=1&limit=20&q=baru',
+      expect.anything(),
+    ),
+  );
+});
+
+it('creates trimmed input, shows credentials once, copies them, and discards them after Selesai and refetch', async () => {
+  const fetchMock = mockApi();
+  const clipboard = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', {
+    ...navigator,
+    clipboard: { writeText: clipboard },
+  });
+  const success = vi.spyOn(toast, 'success');
+  show();
+  const dialog = await createForm();
+  await fill(dialog);
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Simpan' }));
+  const issued = await screen.findByRole('dialog', {
+    name: 'Kredensial karyawan',
+  });
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/v1/employees',
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({
+        fullName: 'Karyawan Baru',
+        workEmail: 'baru@example.com',
+        departmentId: department.id,
+        jobTitle: 'Developer',
+        joinDate: '2026-12-18',
+      }),
+    }),
+  );
+  for (const text of [
+    employee.fullName,
+    employee.nik,
+    employee.workEmail,
+    credentials.temporaryPassword,
+  ])
+    expect(within(issued).getByText(text)).toBeTruthy();
+  expect(
+    JSON.stringify(
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .map((query) => query.state.data),
+    ),
+  ).not.toContain(credentials.temporaryPassword);
+  await userEvent.click(within(issued).getByRole('button', { name: 'Salin' }));
+  expect(clipboard).toHaveBeenCalledWith(credentials.temporaryPassword);
+  expect(success).toHaveBeenCalledWith('Kata sandi disalin.');
+  await userEvent.click(
+    within(issued).getByRole('button', { name: 'Selesai' }),
+  );
+  await act(() => queryClient.invalidateQueries({ queryKey: ['employees'] }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByText(credentials.temporaryPassword)).toBeNull();
+});
+
+it('handles clipboard failure with manual selection and clears credentials on Escape', async () => {
+  mockApi();
+  vi.stubGlobal('navigator', {
+    ...navigator,
+    clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+  });
+  show();
+  const form = await createForm();
+  await fill(form);
+  await userEvent.click(within(form).getByRole('button', { name: 'Simpan' }));
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Kredensial karyawan',
+  });
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Salin' }));
+  expect(
+    await screen.findByText(/Pilih kata sandi lalu salin secara manual/),
+  ).toBeTruthy();
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  expect(screen.queryByText(credentials.temporaryPassword)).toBeNull();
+});
+
+it('puts EMAIL_TAKEN on the work email field', async () => {
+  mockApi([employee], () =>
+    Promise.resolve(json({ code: 'EMAIL_TAKEN' }, 409)),
+  );
+  show();
+  const dialog = await createForm();
+  await fill(dialog);
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Simpan' }));
+  expect(
+    await within(dialog).findByText(
+      'Email kerja sudah digunakan, termasuk oleh karyawan nonaktif.',
+    ),
+  ).toBeTruthy();
+  expect(
+    within(dialog).getByLabelText('Email kerja').getAttribute('aria-invalid'),
+  ).toBe('true');
+  expect(
+    screen.queryByRole('dialog', { name: 'Kredensial karyawan' }),
+  ).toBeNull();
+});
+
+it('validates required fields and email without making a mutation', async () => {
+  const mutation = vi.fn();
+  mockApi([employee], mutation);
+  show();
+  const dialog = await createForm();
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Simpan' }));
+  expect((await within(dialog).findAllByRole('alert')).length).toBe(5);
+  await fill(dialog);
+  await userEvent.clear(within(dialog).getByLabelText('Email kerja'));
+  await userEvent.type(within(dialog).getByLabelText('Email kerja'), 'invalid');
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Simpan' }));
+  expect(await within(dialog).findByText('Email tidak valid.')).toBeTruthy();
+  expect(mutation).not.toHaveBeenCalled();
+});
+
+it('edits only changed fields and prevents closing or resubmitting while pending', async () => {
+  let resolve!: (response: Response) => void;
+  const mutation = vi.fn(
+    () =>
+      new Promise<Response>((done) => {
+        resolve = done;
+      }),
+  );
+  mockApi([employee], mutation);
+  show();
+  await userEvent.click(
+    within(await row()).getByRole('button', { name: 'Ubah' }),
+  );
+  const dialog = screen.getByRole('dialog', { name: 'Ubah karyawan' });
+  await userEvent.clear(within(dialog).getByLabelText('Jabatan'));
+  await userEvent.type(
+    within(dialog).getByLabelText('Jabatan'),
+    '  Senior Engineer  ',
+  );
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Simpan' }));
+  expect(mutation).toHaveBeenCalledWith(
+    `/api/v1/employees/${employee.id}`,
+    expect.objectContaining({
+      method: 'PATCH',
+      body: JSON.stringify({ jobTitle: 'Senior Engineer' }),
+    }),
+  );
+  expect(
+    within(dialog).getByRole('button', { name: 'Menyimpan…' }),
+  ).toHaveProperty('disabled', true);
+  expect(within(dialog).getByRole('button', { name: 'Batal' })).toHaveProperty(
+    'disabled',
+    true,
+  );
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  expect(screen.getByRole('dialog')).toBe(dialog);
+  act(() => resolve(json(employee)));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+it('does not patch when edit values are unchanged', async () => {
+  const mutation = vi.fn();
+  mockApi([employee], mutation);
+  show();
+  await userEvent.click(
+    within(await row()).getByRole('button', { name: 'Ubah' }),
+  );
+  await userEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name: 'Simpan' }),
+  );
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(mutation).not.toHaveBeenCalled();
+});
+
+it('shows Admin without actions on HR_ADMIN rows', async () => {
+  mockApi([{ ...employee, role: 'HR_ADMIN' }]);
+  show();
+  const admin = within(await row());
+  expect(admin.getByText('Admin')).toBeTruthy();
+  expect(admin.queryByRole('button')).toBeNull();
+  expect(within(screen.getByRole('article')).queryByRole('button')).toBeNull();
+});
+
+it('requires confirmation for deactivation and keeps the dialog available to retry a failure', async () => {
+  const mutation = vi
+    .fn()
+    .mockResolvedValueOnce(json({ code: 'UPSTREAM_UNAVAILABLE' }, 503))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  mockApi([employee], mutation);
+  show();
+  await userEvent.click(
+    within(await row()).getByRole('button', { name: 'Nonaktifkan' }),
+  );
+  expect(mutation).not.toHaveBeenCalled();
+  await userEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name: 'Batal' }),
+  );
+  expect(mutation).not.toHaveBeenCalled();
+  await userEvent.click(
+    within(await row()).getByRole('button', { name: 'Nonaktifkan' }),
+  );
+  const dialog = screen.getByRole('dialog', {
+    name: `Nonaktifkan ${employee.fullName}?`,
+  });
+  expect(
+    within(dialog).getByText(/Sesi karyawan berakhir segera/),
+  ).toBeTruthy();
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Nonaktifkan' }),
+  );
+  expect(
+    await within(dialog).findByText(/Layanan sedang tidak tersedia/),
+  ).toBeTruthy();
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Nonaktifkan' }),
+  );
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(mutation).toHaveBeenLastCalledWith(
+    `/api/v1/employees/${employee.id}`,
+    expect.objectContaining({ method: 'DELETE' }),
+  );
+});
+
+it('reactivates inactive employees directly and refreshes the directory', async () => {
+  const fetchMock = mockApi([{ ...employee, status: 'INACTIVE' }], () =>
+    Promise.resolve(json(employee)),
+  );
+  const success = vi.spyOn(toast, 'success');
+  show('/karyawan?status=INACTIVE');
+  await userEvent.click(
+    within(await row()).getByRole('button', { name: 'Aktifkan' }),
+  );
+  await waitFor(() =>
+    expect(success).toHaveBeenCalledWith('Karyawan berhasil diaktifkan.'),
+  );
+  expect(fetchMock).toHaveBeenCalledWith(
+    `/api/v1/employees/${employee.id}/activate`,
+    expect.objectContaining({ method: 'POST' }),
+  );
+  await waitFor(() =>
+    expect(
+      fetchMock.mock.calls.filter(([path]) => path.includes('/employees?'))
+        .length,
+    ).toBe(2),
+  );
+});
+
+it('shows loading, retry and empty states with ACTIVE as the default', async () => {
+  const fetchMock = vi.fn((path: string) =>
+    Promise.resolve(
+      path === '/api/v1/departments'
+        ? json([department])
+        : json({ code: 'UPSTREAM_UNAVAILABLE' }, 503),
+    ),
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  show('/karyawan?halaman=invalid');
+  expect(screen.queryByRole('table')).toBeNull();
+  const retry = await screen.findByRole('button', { name: 'Coba lagi' });
+  fetchMock.mockImplementation((path: string) =>
+    Promise.resolve(
+      path === '/api/v1/departments'
+        ? json([department])
+        : json({
+            data: [],
+            meta: { page: 1, limit: 20, total: 0, totalPages: 0 },
+          }),
+    ),
+  );
+  await userEvent.click(retry);
+  expect(
+    await screen.findByText('Tidak ada karyawan yang cocok.'),
+  ).toBeTruthy();
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/v1/employees?status=ACTIVE&page=1&limit=20',
+    expect.anything(),
+  );
+});

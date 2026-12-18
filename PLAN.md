@@ -8,8 +8,8 @@
 
 | State | Current value |
 | --- | --- |
-| Completed | Phase 1 except 1.4; Phase 2; Phase 3 (attendance rules, photo check-in and checkout, HR monitoring with protected photos, personal history, idempotent retries and commit reconciliation) |
-| Next | UI design pass (shared visual system from the reference dashboards, within docs/ui.md), then 4.1 employee CRUD. 1.4 waits for the hosting decision |
+| Completed | Phase 1 except 1.4; Phase 2; Phase 3; shared UI system; 4.1 employee directory, creation with one-time temporary password, edit, deactivation that revokes sessions, reactivation |
+| Next | 4.2 account controls (credential handoff, password reset, revocation tests). 1.4 waits for the hosting decision |
 | First demo | Employee signs in, takes a photo and HR sees the saved evidence |
 | Evidence | Phase 3 exit (V05–V08, V10): root gates pass; `pnpm test:db` (41 tests, real MySQL) and `pnpm test:e2e` (21 tests) each passed twice on one stack. Covered: one row per day, checkout before check-in, across midnight and twice rejected; ten concurrent check-ins or checkouts give one row, one evidence and one file; identical replays (also after midnight) return the original receipt; a changed photo or another owner gets 409; a commit that succeeded but reported failure keeps its photo and returns the receipt; failed writes and storage failures leave no row or file; HR sees the actual submission and both photos; history shows only the owner's rows. Camera recovery is covered with the fake device; a physical phone camera is not yet tested |
 | Open dependencies | Live MySQL and Redis providers, account limits, Vercel access and submission channel |
@@ -57,7 +57,7 @@
 
 **Complete the assessment scope**
 
-- [ ] **4.1 Employee CRUD.** Implement directory, departments, creation, update, logical deletion and reactivation through UI and API. Verify automatic NIK and transactional provisioning.
+- [x] **4.1 Employee CRUD.** Implement directory, departments, creation, update, logical deletion and reactivation through UI and API. Verify automatic NIK and transactional provisioning.
 - [ ] **4.2 Account controls.** Add credential handoff, password reset and immediate revocation. Test restricted actions and target roles.
 - [ ] **4.3 Monitoring.** Expand fixtures. Finish daily and historical tabs with batch reads, totals, filters, pagination, inactive history and outage handling.
 - [ ] **4.4 UX.** Complete mobile layouts, keyboard navigation and recovery states. Rehearse both journeys using an HR-created account.

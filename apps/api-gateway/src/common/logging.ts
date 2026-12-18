@@ -14,6 +14,8 @@ export const logging: Params = {
       'req.headers.authorization',
       'req.headers["x-internal-token"]',
       'res.headers["set-cookie"]',
+      'req.body',
+      'res.body',
     ],
   },
 };

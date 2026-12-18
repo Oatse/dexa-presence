@@ -11,6 +11,8 @@ export function errorMessage(error: unknown): string {
       'Sesi keamanan tidak sesuai. Muat ulang halaman dan coba lagi.',
     RATE_LIMITED: `Terlalu banyak percobaan. Coba lagi dalam ${Math.max(1, Math.ceil((error.retryAfter ?? 60) / 60))} menit.`,
     VALIDATION_FAILED: 'Periksa kembali data yang Anda masukkan.',
+    EMAIL_TAKEN:
+      'Email kerja sudah digunakan, termasuk oleh karyawan nonaktif.',
     WEAK_PASSWORD:
       'Kata sandi baru minimal 8 karakter dan harus berbeda dari kata sandi lama.',
     FILE_TOO_LARGE: 'Ukuran foto melebihi 3 MB. Ambil ulang foto.',

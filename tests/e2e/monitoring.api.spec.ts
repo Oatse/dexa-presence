@@ -141,6 +141,11 @@ test('HR monitoring matches employee time and photos are restricted to owner or 
 test('eligible roster excludes inactive and future joiners before stable pagination', async ({
   request,
 }) => {
+  await actor(await login(request, 'hr@example.com', hrPassword));
+  // Other specs add employees too, so count relative to the roster before the fixtures.
+  const before = (await (
+    await request.get('/api/v1/monitoring/today?limit=1')
+  ).json()) as MonitoringTodayResponse;
   for (const [index, id] of fixtureIds.entries()) {
     const status = index === 11 ? 'INACTIVE' : 'ACTIVE';
     const joinDate =
@@ -151,9 +156,9 @@ test('eligible roster excludes inactive and future joiners before stable paginat
       `INSERT INTO employees (id, full_name, work_email, department_id, job_title, join_date, status, created_at, updated_at) SELECT '${id}', 'Synthetic Roster ${index}', 'roster-${index}@example.com', department_id, 'Synthetic Role', ${joinDate}, '${status}', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3) FROM employees WHERE work_email = 'hr@example.com'`,
     );
   }
-  await actor(await login(request, 'hr@example.com', hrPassword));
+  const total = before.meta.total + 11;
   const pages: MonitoringTodayResponse[] = [];
-  for (const page of [1, 2]) {
+  for (let page = 1; page <= Math.ceil(total / 10); page++) {
     const response = await request.get(`/api/v1/monitoring/today?page=${page}`);
     expect(response.status()).toBe(200);
     pages.push((await response.json()) as MonitoringTodayResponse);
@@ -161,12 +166,11 @@ test('eligible roster excludes inactive and future joiners before stable paginat
   expect(pages[0]!.meta).toEqual({
     page: 1,
     limit: 10,
-    total: 13,
-    totalPages: 2,
+    total,
+    totalPages: Math.ceil(total / 10),
   });
-  expect(pages[1]!.data).toHaveLength(3);
   const rows = pages.flatMap((page) => page.data);
-  expect(new Set(rows.map((row) => row.employeeId)).size).toBe(13);
+  expect(new Set(rows.map((row) => row.employeeId)).size).toBe(total);
   expect(rows.map((row) => Number(row.nik.slice(4)))).toEqual(
     rows.map((row) => Number(row.nik.slice(4))).sort((a, b) => a - b),
   );

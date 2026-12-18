@@ -109,6 +109,37 @@ export class InternalClient {
     );
   }
 
+  workforce<T>(
+    request: {
+      method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+      path: string;
+      data?: unknown;
+      params?: Record<string, unknown>;
+    },
+    requestId: string,
+  ): Promise<T> {
+    return this.call<T>(
+      'workforce',
+      {
+        method: request.method,
+        url: `/internal${request.path}`,
+        data: request.data,
+        params: request.params,
+      },
+      requestId,
+      (status, _data, code) => {
+        const allowed: Record<number, string[]> = {
+          400: ['VALIDATION_FAILED'],
+          403: ['FORBIDDEN'],
+          404: ['NOT_FOUND'],
+          409: ['EMAIL_TAKEN'],
+        };
+        if (status && allowed[status]?.includes(code))
+          return new HttpException({ code }, status);
+      },
+    );
+  }
+
   eligible<T>(page: string, limit: string, requestId: string): Promise<T> {
     return this.call<T>(
       'workforce',

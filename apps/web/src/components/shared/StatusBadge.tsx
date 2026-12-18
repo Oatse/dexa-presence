@@ -1,6 +1,11 @@
-import type { AttendanceStatus } from '@dexa/contracts';
+import type { AttendanceStatus, EmployeeStatus } from '@dexa/contracts';
 
-const statuses: Record<AttendanceStatus, { label: string; tone: string }> = {
+const statuses: Record<
+  AttendanceStatus | EmployeeStatus,
+  { label: string; tone: string }
+> = {
+  ACTIVE: { label: 'Aktif', tone: 'bg-success-soft text-success-strong' },
+  INACTIVE: { label: 'Nonaktif', tone: 'bg-neutral-soft text-neutral-strong' },
   BELUM_ABSEN: {
     label: 'Belum Absen',
     tone: 'bg-neutral-soft text-neutral-strong',
@@ -19,7 +24,11 @@ const statuses: Record<AttendanceStatus, { label: string; tone: string }> = {
   },
 };
 
-export function StatusBadge({ status }: { status: AttendanceStatus }) {
+export function StatusBadge({
+  status,
+}: {
+  status: AttendanceStatus | EmployeeStatus;
+}) {
   const { label, tone } = statuses[status];
   return (
     <span

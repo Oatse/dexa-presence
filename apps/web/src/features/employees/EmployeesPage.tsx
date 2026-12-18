@@ -1,15 +1,371 @@
-import { Users } from 'lucide-react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router';
+import type {
+  Department,
+  Employee,
+  EmployeeCreated,
+  Paginated,
+} from '@dexa/contracts';
+import { Users, UserMinus } from 'lucide-react';
+import { toast } from 'sonner';
+import { api } from '../../lib/api';
+import { errorMessage } from '../../lib/errors';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { Card } from '../../components/ui/card';
+import { Avatar } from '../../components/ui/avatar';
+import { Skeleton } from '../../components/ui/skeleton';
 import { PageHeader } from '../../components/shared/PageHeader';
+import { DataTable } from '../../components/shared/DataTable';
+import { Pagination } from '../../components/shared/Pagination';
 import { EmptyState } from '../../components/shared/EmptyState';
+import { ErrorState } from '../../components/shared/ErrorState';
+import { FormError } from '../../components/shared/FormError';
+import { StatusBadge } from '../../components/shared/StatusBadge';
+import { EmployeeForm } from './EmployeeForm';
+import { CredentialsDialog } from './CredentialsDialog';
+import { EmployeeDialog, selectClass } from './EmployeeDialog';
+
+const date = new Intl.DateTimeFormat('id-ID', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const joinDate = (employee: Employee) =>
+  date.format(new Date(employee.joinDate));
 
 export function EmployeesPage() {
+  const client = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const value = Number(params.get('halaman') ?? 1);
+  const page = Number.isSafeInteger(value) && value > 0 ? value : 1;
+  const q = params.get('q') ?? '';
+  const departmentId = params.get('departemen') ?? '';
+  const rawStatus = params.get('status');
+  const status =
+    rawStatus === 'INACTIVE' || rawStatus === 'ALL' ? rawStatus : 'ACTIVE';
+  const [form, setForm] = useState<Employee | 'create'>();
+  const [created, setCreated] = useState<EmployeeCreated>();
+  const [deactivating, setDeactivating] = useState<Employee>();
+  const [pending, setPending] = useState(false);
+  const [actionError, setActionError] = useState<string>();
+  const departments = useQuery({
+    queryKey: ['departments'],
+    queryFn: ({ signal }) => api<Department[]>('/departments', { signal }),
+  });
+  const employees = useQuery({
+    queryKey: ['employees', q, departmentId, status, page],
+    queryFn: ({ signal }) => {
+      const query = new URLSearchParams({
+        status,
+        page: String(page),
+        limit: '20',
+      });
+      // The server rejects empty filters, so only send the ones in use.
+      if (q) query.set('q', q);
+      if (departmentId) query.set('departmentId', departmentId);
+      return api<Paginated<Employee>>(`/employees?${query}`, { signal });
+    },
+    refetchOnWindowFocus: 'always',
+  });
+  function filter(name: string, value: string) {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (value) next.set(name, value);
+      else next.delete(name);
+      next.delete('halaman');
+      return next;
+    });
+  }
+  function saved(credentials?: EmployeeCreated) {
+    setForm(undefined);
+    setCreated(credentials);
+    void client.invalidateQueries({ queryKey: ['employees'] });
+  }
+  async function changeStatus(employee: Employee, deactivate: boolean) {
+    setPending(true);
+    setActionError(undefined);
+    try {
+      await api(
+        deactivate
+          ? `/employees/${employee.id}`
+          : `/employees/${employee.id}/activate`,
+        { method: deactivate ? 'DELETE' : 'POST' },
+      );
+      setDeactivating(undefined);
+      void client.invalidateQueries({ queryKey: ['employees'] });
+      toast.success(
+        deactivate
+          ? 'Karyawan berhasil dinonaktifkan.'
+          : 'Karyawan berhasil diaktifkan.',
+      );
+    } catch (error) {
+      setActionError(errorMessage(error));
+    } finally {
+      setPending(false);
+    }
+  }
+  function actions(employee: Employee, size: 'sm' | 'md') {
+    return employee.role === 'HR_ADMIN' ? (
+      <span className="text-xs text-secondary">Admin</span>
+    ) : (
+      <div
+        className={`flex gap-2 ${size === 'sm' ? 'whitespace-nowrap' : 'flex-wrap'}`}
+      >
+        <Button
+          variant="secondary"
+          size={size}
+          disabled={pending || !departments.data}
+          onClick={() => setForm(employee)}
+        >
+          Ubah
+        </Button>
+        <Button
+          variant="secondary"
+          size={size}
+          disabled={pending}
+          onClick={() => {
+            setActionError(undefined);
+            if (employee.status === 'ACTIVE') setDeactivating(employee);
+            else void changeStatus(employee, false);
+          }}
+        >
+          {employee.status === 'ACTIVE' ? 'Nonaktifkan' : 'Aktifkan'}
+        </Button>
+      </div>
+    );
+  }
+  const identity = (employee: Employee) => (
+    <div className="flex items-center gap-3">
+      <Avatar name={employee.fullName} />
+      <div>
+        <span className="font-medium">{employee.fullName}</span>
+        <p className="mt-0.5 text-xs text-muted">{employee.nik}</p>
+      </div>
+    </div>
+  );
   return (
     <>
-      <PageHeader title="Data Karyawan" />
-      <EmptyState
-        icon={Users}
-        message="Fitur data karyawan sedang dalam pengembangan."
+      <PageHeader
+        title="Data Karyawan"
+        actions={
+          <Button
+            disabled={!departments.data || pending}
+            onClick={() => setForm('create')}
+          >
+            Tambah karyawan
+          </Button>
+        }
       />
+      <Card className="mb-5 p-4">
+        <div className="grid items-end gap-3 sm:grid-cols-[2fr_1fr_1fr]">
+          <form
+            key={q}
+            className="flex items-end gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const value = new FormData(event.currentTarget).get('q');
+              filter('q', typeof value === 'string' ? value.trim() : '');
+            }}
+          >
+            <div className="min-w-0 flex-1">
+              <Label htmlFor="employee-search">Cari</Label>
+              <Input
+                id="employee-search"
+                name="q"
+                defaultValue={q}
+                placeholder="Nama, email, atau NIK"
+                type="search"
+                maxLength={191}
+              />
+            </div>
+            <Button variant="secondary" type="submit">
+              Cari
+            </Button>
+          </form>
+          <div>
+            <Label htmlFor="department-filter">Departemen</Label>
+            <select
+              id="department-filter"
+              className={selectClass}
+              value={departmentId}
+              onChange={(event) => filter('departemen', event.target.value)}
+              disabled={!departments.data}
+            >
+              <option value="">Semua</option>
+              {departments.data?.map((department) => (
+                <option key={department.id} value={department.id}>
+                  {department.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <Label htmlFor="status-filter">Status</Label>
+            <select
+              id="status-filter"
+              className={selectClass}
+              value={status}
+              onChange={(event) => filter('status', event.target.value)}
+            >
+              <option value="ACTIVE">Aktif</option>
+              <option value="INACTIVE">Nonaktif</option>
+              <option value="ALL">Semua</option>
+            </select>
+          </div>
+        </div>
+      </Card>
+      {departments.isError && (
+        <ErrorState
+          error={departments.error}
+          retry={() => void departments.refetch()}
+        />
+      )}
+      {!deactivating && <FormError message={actionError} />}
+      {employees.isPending ? (
+        <Card>
+          <Skeleton />
+        </Card>
+      ) : employees.isError ? (
+        <ErrorState
+          error={employees.error}
+          retry={() => void employees.refetch()}
+        />
+      ) : (
+        <>
+          {employees.data.data.length === 0 ? (
+            <EmptyState icon={Users} message="Tidak ada karyawan yang cocok." />
+          ) : (
+            <>
+              <DataTable
+                caption="Daftar karyawan"
+                columns={[
+                  'Karyawan',
+                  'Email',
+                  'Departemen',
+                  'Bergabung',
+                  'Status',
+                  'Aksi',
+                ]}
+              >
+                {employees.data.data.map((employee) => (
+                  <tr key={employee.id}>
+                    <th scope="row" className="min-w-48">
+                      {identity(employee)}
+                    </th>
+                    <td className="min-w-48 break-all">{employee.workEmail}</td>
+                    <td className="min-w-44">
+                      <p>{employee.department.name}</p>
+                      <p className="text-xs text-secondary">
+                        {employee.jobTitle}
+                      </p>
+                    </td>
+                    <td className="whitespace-nowrap">{joinDate(employee)}</td>
+                    <td>
+                      <StatusBadge status={employee.status} />
+                    </td>
+                    <td>{actions(employee, 'sm')}</td>
+                  </tr>
+                ))}
+              </DataTable>
+              <div className="space-y-3 md:hidden">
+                {employees.data.data.map((employee) => (
+                  <Card
+                    as="article"
+                    aria-label={employee.fullName}
+                    key={employee.id}
+                    className="space-y-4 p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      {identity(employee)}
+                      <StatusBadge status={employee.status} />
+                    </div>
+                    <dl className="grid grid-cols-2 gap-3 text-sm">
+                      {[
+                        ['Email', employee.workEmail],
+                        ['Departemen', employee.department.name],
+                        ['Jabatan', employee.jobTitle],
+                        ['Bergabung', joinDate(employee)],
+                      ].map(([label, text]) => (
+                        <div key={label}>
+                          <dt className="text-xs text-secondary">{label}</dt>
+                          <dd className="mt-1 break-words">{text}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    {actions(employee, 'md')}
+                  </Card>
+                ))}
+              </div>
+            </>
+          )}
+          <Pagination
+            label="Halaman karyawan"
+            page={page}
+            totalPages={employees.data.meta.totalPages}
+            onPage={(next) =>
+              setParams((previous) => {
+                const updated = new URLSearchParams(previous);
+                updated.set('halaman', String(next));
+                return updated;
+              })
+            }
+          />
+        </>
+      )}
+      {form && departments.data && (
+        <EmployeeForm
+          employee={form === 'create' ? undefined : form}
+          departments={departments.data}
+          onClose={() => setForm(undefined)}
+          onSaved={saved}
+        />
+      )}
+      {created && (
+        <CredentialsDialog
+          created={created}
+          onClose={() => setCreated(undefined)}
+        />
+      )}
+      {deactivating && (
+        <EmployeeDialog
+          title={`Nonaktifkan ${deactivating.fullName}?`}
+          pending={pending}
+          onClose={() => {
+            setDeactivating(undefined);
+            setActionError(undefined);
+          }}
+        >
+          <p className="text-sm text-secondary">
+            Sesi karyawan berakhir segera. Riwayat absensi tetap disimpan.
+          </p>
+          <div className="mt-4">
+            <FormError message={actionError} />
+          </div>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              disabled={pending}
+              onClick={() => {
+                setDeactivating(undefined);
+                setActionError(undefined);
+              }}
+            >
+              Batal
+            </Button>
+            <Button
+              disabled={pending}
+              onClick={() => void changeStatus(deactivating, true)}
+            >
+              <UserMinus size={16} aria-hidden="true" />
+              {pending ? 'Menonaktifkan…' : 'Nonaktifkan'}
+            </Button>
+          </div>
+        </EmployeeDialog>
+      )}
     </>
   );
 }

@@ -17,7 +17,7 @@
     "format:check": "prettier --check .",
     "test": "pnpm -r test",
     "test:e2e": "playwright test",
-    "test:db": "docker compose run --rm --build -v ./apps/attendance-service/test:/workspace/apps/attendance-service/test:ro -v ./jest.config.cjs:/workspace/jest.config.cjs:ro attendance-migrate sh -c 'DATABASE_URL=\"$ATTENDANCE_TEST_DATABASE_URL\" prisma migrate deploy && pnpm test test/attendance.db.spec.ts test/history.db.spec.ts'",
+    "test:db": "docker compose run --rm --build -v ./apps/attendance-service/test:/workspace/apps/attendance-service/test:ro -v ./jest.config.cjs:/workspace/jest.config.cjs:ro attendance-migrate sh -c 'DATABASE_URL=\"$ATTENDANCE_TEST_DATABASE_URL\" prisma migrate deploy && pnpm test test/attendance.db.spec.ts test/history.db.spec.ts' && docker compose run --rm --build -v ./apps/workforce-service/test:/workspace/apps/workforce-service/test:ro -v ./jest.config.cjs:/workspace/jest.config.cjs:ro workforce-migrate sh -c 'DATABASE_URL=\"$WORKFORCE_TEST_DATABASE_URL\" prisma migrate deploy && pnpm test test/employees.db.spec.ts'",
     "db:migrate": "docker compose run --rm workforce-migrate"
   },
   "devDependencies": {

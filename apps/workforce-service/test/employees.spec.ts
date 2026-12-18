@@ -1,3 +1,4 @@
+import { EmployeesService } from '../src/modules/employees/employees.service';
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import type { INestApplication } from '@nestjs/common';
@@ -15,6 +16,7 @@ describe('eligible employee roster', () => {
     const module = await Test.createTestingModule({
       controllers: [EmployeesController],
       providers: [
+        { provide: EmployeesService, useValue: {} },
         {
           provide: PrismaService,
           useValue: {

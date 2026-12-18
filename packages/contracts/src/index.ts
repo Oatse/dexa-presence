@@ -2,7 +2,7 @@ export interface AuthResponse {
   employeeId: string;
   nik: string;
   fullName: string;
-  role: 'EMPLOYEE' | 'HR_ADMIN';
+  role: AccountRole;
   mustChangePassword: boolean;
   csrfToken: string;
 }
@@ -74,4 +74,37 @@ export interface AttendanceHistoryItem extends AttendanceToday {
 
 export interface AttendanceHistoryResponse extends Paginated<AttendanceHistoryItem> {
   range: { from: string; to: string };
+}
+
+export interface Department {
+  id: string;
+  code: string;
+  name: string;
+}
+export type EmployeeStatus = 'ACTIVE' | 'INACTIVE';
+export type AccountRole = 'EMPLOYEE' | 'HR_ADMIN';
+export interface Employee {
+  id: string;
+  nik: string;
+  fullName: string;
+  workEmail: string;
+  department: Department;
+  jobTitle: string;
+  joinDate: string;
+  status: EmployeeStatus;
+  role: AccountRole;
+  deactivatedAt: string | null;
+}
+/** Body of POST /employees and, with every field optional, PATCH /employees/:id. */
+export interface EmployeeInput {
+  fullName: string;
+  workEmail: string;
+  departmentId: string;
+  jobTitle: string;
+  joinDate: string;
+}
+/** The temporary password appears only in this response; only its hash is stored. */
+export interface EmployeeCreated {
+  employee: Employee;
+  temporaryPassword: string;
 }

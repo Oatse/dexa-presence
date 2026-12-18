@@ -50,6 +50,7 @@ export class ProblemFilter implements ExceptionFilter {
       'RATE_LIMITED',
       'VALIDATION_FAILED',
       'WEAK_PASSWORD',
+      'EMAIL_TAKEN',
       'FILE_TOO_LARGE',
       ...Object.values(attendanceProblems).flat(),
     ];

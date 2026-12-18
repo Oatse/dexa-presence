@@ -139,7 +139,7 @@ export function CameraCapture({
             muted
             playsInline
             aria-label="Pratinjau kamera"
-            className={`max-h-full w-full -scale-x-100 object-contain ${shot ? 'hidden' : ''}`}
+            className={`max-h-full w-full object-contain ${shot ? 'hidden' : ''}`}
           />
           {shot && (
             <img

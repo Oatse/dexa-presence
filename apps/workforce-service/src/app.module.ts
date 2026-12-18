@@ -1,3 +1,5 @@
+import { EmployeesService } from './modules/employees/employees.service';
+import { DepartmentsController } from './modules/employees/departments.controller';
 import { DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { LoggerModule } from 'nestjs-pino';
@@ -17,9 +19,15 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [LoggerModule.forRoot(logging)],
-      controllers: [HealthController, AuthController, EmployeesController],
+      controllers: [
+        HealthController,
+        AuthController,
+        EmployeesController,
+        DepartmentsController,
+      ],
       providers: [
         PrismaService,
+        EmployeesService,
         AuthService,
         AuthRedis,
         {

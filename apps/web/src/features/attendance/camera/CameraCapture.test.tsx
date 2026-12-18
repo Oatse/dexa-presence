@@ -107,8 +107,9 @@ describe('CameraCapture', () => {
       video: { facingMode: 'user' },
       audio: false,
     });
-    expect(screen.getByLabelText('Pratinjau kamera').className).toContain(
-      '-scale-x-100',
+    // The preview must match the saved photo, so it is never mirrored.
+    expect(screen.getByLabelText('Pratinjau kamera').className).not.toContain(
+      'scale-x',
     );
     await takePhoto();
     expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 1280, 720);

@@ -1,3 +1,4 @@
+import { EmployeesController } from '../src/modules/employees/employees.controller';
 import { HistoryController } from '../src/modules/attendance/history.controller';
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
@@ -24,6 +25,7 @@ describe('Swagger configuration', () => {
     else process.env.DOCS_ENABLED = enabled;
     const module = await Test.createTestingModule({
       controllers: [
+        EmployeesController,
         AuthController,
         AttendanceController,
         MonitoringController,
@@ -55,6 +57,10 @@ describe('Swagger configuration', () => {
     });
     expect(Object.keys(document.paths)).toEqual(
       expect.arrayContaining([
+        '/api/v1/departments',
+        '/api/v1/employees',
+        '/api/v1/employees/{id}',
+        '/api/v1/employees/{id}/activate',
         '/api/v1/auth/login',
         '/api/v1/auth/me',
         '/api/v1/auth/password',
@@ -66,6 +72,15 @@ describe('Swagger configuration', () => {
         '/api/v1/attendances/{attendanceId}/evidences/{type}',
       ]),
     );
+    for (const [path, methods] of [
+      ['/api/v1/departments', ['get']],
+      ['/api/v1/employees', ['get', 'post']],
+      ['/api/v1/employees/{id}', ['get', 'patch', 'delete']],
+      ['/api/v1/employees/{id}/activate', ['post']],
+    ] as const) {
+      for (const method of methods)
+        expect(document.paths[path]).toHaveProperty(method);
+    }
     const checkIn = document.paths['/api/v1/attendances/check-in']!.post!;
     expect(checkIn.requestBody).toHaveProperty(
       'content.multipart/form-data.schema.properties.photo.format',

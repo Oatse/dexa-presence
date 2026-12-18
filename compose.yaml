@@ -50,6 +50,7 @@ services:
     working_dir: /workspace/apps/workforce-service
     environment:
       DATABASE_URL: mysql://${WORKFORCE_DB_USER:?}:${WORKFORCE_DB_PASSWORD:?}@mysql:3306/workforce_db
+      WORKFORCE_TEST_DATABASE_URL: mysql://${WORKFORCE_DB_USER:?}:${WORKFORCE_DB_PASSWORD:?}@mysql:3306/workforce_shadow
       SEED_HR_PASSWORD: ${SEED_HR_PASSWORD:?}
       SEED_EMPLOYEE_PASSWORD: ${SEED_EMPLOYEE_PASSWORD:?}
     volumes:

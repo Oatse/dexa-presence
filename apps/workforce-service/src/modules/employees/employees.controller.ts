@@ -1,10 +1,25 @@
-import { Controller, Get, HttpException, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpException,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import type { EligibleEmployee, Paginated } from '@dexa/contracts';
+import { EmployeesService, nik } from './employees.service';
 import { PrismaService } from '../../prisma.service';
 
 @Controller('internal/employees')
 export class EmployeesController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly employees: EmployeesService,
+  ) {}
 
   @Get('eligible')
   async eligible(
@@ -44,11 +59,33 @@ export class EmployeesController {
     return {
       data: employees.map((employee) => ({
         employeeId: employee.id,
-        nik: `EMP-${String(employee.employeeNumber).padStart(6, '0')}`,
+        nik: nik(employee.employeeNumber),
         fullName: employee.fullName,
         department: employee.department.name,
       })),
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
+  }
+  @Get() list(@Query() query: Record<string, unknown>) {
+    return this.employees.list(query);
+  }
+  @Post() create(@Body() body: unknown) {
+    return this.employees.create(body);
+  }
+  @Get(':id') get(@Param('id') id: string) {
+    return this.employees.get(id);
+  }
+  @Patch(':id') update(@Param('id') id: string, @Body() body: unknown) {
+    return this.employees.update(id, body);
+  }
+  @Delete(':id')
+  @HttpCode(204)
+  async deactivate(@Param('id') id: string) {
+    await this.employees.status(id, false);
+  }
+  @Post(':id/activate')
+  @HttpCode(200)
+  activate(@Param('id') id: string) {
+    return this.employees.status(id, true);
   }
 }
