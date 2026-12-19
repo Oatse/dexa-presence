@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { Card } from '../ui/card';
 
 /** Desktop table surface; pages render their own mobile cards below md. */
 export function DataTable({
@@ -12,16 +11,16 @@ export function DataTable({
   children: ReactNode;
 }) {
   return (
-    <Card as="div" className="hidden overflow-x-auto md:block">
-      <table className="data-table w-full text-left text-sm">
+    <div className="-mx-8 hidden overflow-x-auto border-y border-border md:block">
+      <table className="data-table w-full border-collapse text-left text-[13px] tabular-nums">
         <caption className="sr-only">{caption}</caption>
-        <thead className="bg-subtle">
+        <thead className="sticky top-0 bg-subtle">
           <tr>
             {columns.map((title) => (
               <th
                 key={title}
                 scope="col"
-                className="whitespace-nowrap px-5 py-3 text-xs font-medium text-secondary"
+                className="whitespace-nowrap px-4 py-2.5 text-xs font-medium text-secondary"
               >
                 {title}
               </th>
@@ -30,6 +29,6 @@ export function DataTable({
         </thead>
         <tbody>{children}</tbody>
       </table>
-    </Card>
+    </div>
   );
 }

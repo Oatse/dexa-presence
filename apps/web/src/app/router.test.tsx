@@ -20,6 +20,11 @@ function Location() {
 }
 function mount(path: string, session: AuthResponse | null = actor) {
   queryClient.setQueryData(meKey, session);
+  queryClient.setQueryData(['attendance', 'history', 'dashboard'], {
+    data: [],
+    meta: { page: 1, limit: 100, total: 0, totalPages: 0 },
+    range: { from: '2026-11-19', to: '2026-12-18' },
+  });
   render(
     <Providers>
       <MemoryRouter initialEntries={[path]}>

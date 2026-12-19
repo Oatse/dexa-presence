@@ -201,7 +201,7 @@ export function MonitoringPage() {
       </nav>
       {!isHistory && (
         <section aria-label="Ringkasan absensi" className="mb-5">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 divide-x divide-divider border-y border-divider py-2 lg:grid-cols-4">
             {(
               [
                 ['Total karyawan', 'total', ''],
@@ -210,7 +210,7 @@ export function MonitoringPage() {
                 ['Selesai', 'selesai', 'SELESAI'],
               ] as const
             ).map(([label, key, filter]) => (
-              <Card key={key} className="p-0">
+              <div key={key}>
                 <button
                   type="button"
                   aria-label={`${label} ${summary.isError || !summary.data ? '—' : summary.data[key]}`}
@@ -221,14 +221,14 @@ export function MonitoringPage() {
                   onClick={() =>
                     update({ status: status === filter ? '' : filter })
                   }
-                  className={`min-h-24 w-full rounded-xl p-4 text-left hover:bg-subtle ${status === filter ? 'ring-1 ring-border-strong' : ''}`}
+                  className={`min-h-16 w-full rounded-lg px-4 py-2 text-left hover:bg-subtle ${status === filter ? 'ring-1 ring-border-strong' : ''}`}
                 >
-                  <span className="block text-sm text-secondary">{label}</span>
-                  <span className="mt-2 block text-2xl font-semibold tabular-nums">
+                  <span className="block text-xs text-secondary">{label}</span>
+                  <span className="mt-1 block text-xl font-semibold tabular-nums">
                     {summary.isError || !summary.data ? '—' : summary.data[key]}
                   </span>
                 </button>
-              </Card>
+              </div>
             ))}
           </div>
           {summary.isError && (
@@ -248,7 +248,7 @@ export function MonitoringPage() {
           )}
         </section>
       )}
-      <Card className="mb-5 p-4">
+      <div className="filter-toolbar">
         <form
           key={`${tab}-${q}-${departmentId}-${status}-${from}-${to}`}
           className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap"
@@ -362,7 +362,7 @@ export function MonitoringPage() {
             </Button>
           </p>
         )}
-      </Card>
+      </div>
       {active.isPending ? (
         <Card>
           <Skeleton />

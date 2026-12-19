@@ -56,7 +56,7 @@ export function HistoryPage() {
   return (
     <>
       <PageHeader title="Riwayat Absensi" />
-      <Card className="mb-5 p-4">
+      <div className="filter-toolbar">
         <form
           key={`${from}-${to}`}
           className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap"
@@ -112,7 +112,7 @@ export function HistoryPage() {
         <div className="[&:has(p)]:mt-3">
           <FormError message={rangeError} />
         </div>
-      </Card>
+      </div>
       {history.isPending ? (
         <Card>
           <Skeleton />

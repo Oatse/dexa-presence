@@ -1,6 +1,6 @@
 import type { HTMLAttributes } from 'react';
 
-/** The one surface style: white, hairline border, barely-there shadow. */
+/** Quiet surface for grouped content and mobile records. */
 export function Card({
   as: Tag = 'section',
   className = '',
@@ -8,7 +8,7 @@ export function Card({
 }: HTMLAttributes<HTMLElement> & { as?: 'section' | 'article' | 'div' }) {
   return (
     <Tag
-      className={`rounded-2xl border border-border bg-surface shadow-xs ${className}`}
+      className={`rounded-2xl border border-border bg-surface ${className}`}
       {...props}
     />
   );

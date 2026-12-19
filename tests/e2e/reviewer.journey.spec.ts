@@ -34,7 +34,9 @@ for (const viewport of [
       await audit(admin, 'masuk');
       await signIn(admin, 'hr@example.com', hrPassword);
       await admin.getByLabel('Cari', { exact: true }).fill('budi@example.com');
-      await admin.getByRole('button', { name: 'Cari', exact: true }).click();
+      await admin
+        .getByRole('button', { name: 'Terapkan', exact: true })
+        .click();
       await expect(
         admin
           .getByRole(viewport.width < 768 ? 'article' : 'row')
@@ -193,7 +195,9 @@ for (const viewport of [
         admin.getByRole('heading', { name: 'Data Karyawan', exact: true }),
       ).toBeVisible();
       await admin.getByLabel('Cari', { exact: true }).fill(email);
-      await admin.getByRole('button', { name: 'Cari', exact: true }).click();
+      await admin
+        .getByRole('button', { name: 'Terapkan', exact: true })
+        .click();
       const directory = admin
         .getByRole(viewport.width < 768 ? 'article' : 'row')
         .filter({ hasText: nik });

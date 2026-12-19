@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Camera } from 'lucide-react';
 import type { AttendanceToday } from '@dexa/contracts';
 import { api } from '../../lib/api';
+import { useSession } from '../../app/session';
+import { PersonalHistory, OfficeToday } from './HomeInsights';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -26,6 +28,7 @@ function useMinuteClock() {
 
 export function HomePage() {
   const now = useMinuteClock();
+  const { data: session } = useSession();
   const [capturing, setCapturing] = useState<'check-in' | 'check-out' | null>(
     null,
   );
@@ -36,7 +39,7 @@ export function HomePage() {
     refetchOnWindowFocus: 'always',
   });
   return (
-    <div className="max-w-2xl">
+    <div className="max-w-4xl">
       <PageHeader
         title="Beranda"
         subtitle={wibDate(now)}
@@ -56,14 +59,14 @@ export function HomePage() {
       ) : today.isError ? (
         <ErrorState error={today.error} retry={() => void today.refetch()} />
       ) : (
-        <Card aria-labelledby="today-title" className="p-5 sm:p-6">
+        <Card aria-labelledby="today-title" className="bg-subtle/50 p-5 sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <h2 id="today-title" className="text-base font-semibold">
               Absensi hari ini
             </h2>
             <StatusBadge status={today.data.status} />
           </div>
-          <dl className="mt-5 flex divide-x divide-divider rounded-xl border border-divider">
+          <dl className="mt-5 flex divide-x divide-divider">
             {[
               [
                 'Masuk',
@@ -81,7 +84,10 @@ export function HomePage() {
                 ? []
                 : [['Durasi', attendanceDuration(today.data.durationSeconds)]]),
             ].map(([label, value]) => (
-              <div key={label} className="min-w-0 flex-1 px-3 py-3 sm:px-4">
+              <div
+                key={label}
+                className="min-w-0 flex-1 px-3 py-2 first:pl-0 sm:px-4"
+              >
                 <dt className="text-xs text-secondary">{label}</dt>
                 <dd className="mt-1 font-semibold whitespace-nowrap tabular-nums sm:text-lg">
                   {value}
@@ -92,7 +98,7 @@ export function HomePage() {
           {(today.data.status === 'BELUM_ABSEN' ||
             today.data.status === 'SEDANG_BEKERJA') && (
             <Button
-              className="mt-5 w-full"
+              className="mt-5 w-full sm:w-auto"
               onClick={() =>
                 setCapturing(
                   today.data.status === 'BELUM_ABSEN'
@@ -109,6 +115,8 @@ export function HomePage() {
           )}
         </Card>
       )}
+      <PersonalHistory />
+      {session?.role === 'HR_ADMIN' && <OfficeToday />}
       {capturing && (
         <CameraCapture action={capturing} onClose={() => setCapturing(null)} />
       )}

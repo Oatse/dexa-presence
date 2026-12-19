@@ -3,7 +3,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AttendanceStatus, AttendanceToday } from '@dexa/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import { queryClient } from '../../lib/api';
+import { MemoryRouter } from 'react-router';
+import { meKey, queryClient } from '../../lib/api';
 import { HomePage } from './HomePage';
 
 const today = (status: AttendanceStatus): AttendanceToday => ({
@@ -14,16 +15,45 @@ const today = (status: AttendanceStatus): AttendanceToday => ({
   durationSeconds: status === 'SELESAI' ? 9.5 * 3600 : null,
 });
 
+const emptyHistory = {
+  data: [],
+  meta: { page: 1, limit: 100, total: 0, totalPages: 0 },
+  range: { from: '2026-11-19', to: '2026-12-18' },
+};
+function mount(hr = false) {
+  queryClient.setQueryData(meKey, {
+    employeeId: 'synthetic-id',
+    nik: 'EMP-000002',
+    fullName: 'Pengguna Uji',
+    role: hr ? 'HR_ADMIN' : 'EMPLOYEE',
+    mustChangePassword: false,
+    csrfToken: 'test',
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+function stubFetch(status: AttendanceStatus) {
+  const mock = vi.fn((url: string) =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify(url.endsWith('/today') ? today(status) : emptyHistory),
+      ),
+    ),
+  );
+  vi.stubGlobal('fetch', mock);
+  return mock;
+}
+
 describe('HomePage', () => {
   it.each(['button', 'Escape'])(
     'returns focus to Absen Masuk after closing the camera with %s',
     async (method) => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(() =>
-          Promise.resolve(new Response(JSON.stringify(today('BELUM_ABSEN')))),
-        ),
-      );
+      stubFetch('BELUM_ABSEN');
       HTMLDialogElement.prototype.showModal = function () {
         this.open = true;
         this.querySelector('button')?.focus();
@@ -31,11 +61,7 @@ describe('HomePage', () => {
       HTMLDialogElement.prototype.close = function () {
         this.open = false;
       };
-      render(
-        <QueryClientProvider client={queryClient}>
-          <HomePage />
-        </QueryClientProvider>,
-      );
+      mount();
       const opener = await screen.findByRole('button', { name: 'Absen Masuk' });
       await userEvent.click(opener);
       const dialog = screen.getByRole('dialog', { name: 'Absen Masuk' });
@@ -56,15 +82,8 @@ describe('HomePage', () => {
     ['SELESAI', 'Selesai'],
     ['BELUM_LENGKAP', 'Belum Lengkap'],
   ] as const)('shows %s as %s', async (status, label) => {
-    const fetchMock = vi.fn(() =>
-      Promise.resolve(new Response(JSON.stringify(today(status)))),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-    render(
-      <QueryClientProvider client={queryClient}>
-        <HomePage />
-      </QueryClientProvider>,
-    );
+    const fetchMock = stubFetch(status);
+    mount();
     expect(await screen.findByText(label)).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/attendances/me/today',
@@ -86,15 +105,171 @@ describe('HomePage', () => {
   it('offers a retry when today cannot be loaded', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
+      vi.fn((url: string) =>
+        url.endsWith('/today')
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : Promise.resolve(new Response(JSON.stringify(emptyHistory))),
+      ),
     );
-    render(
-      <QueryClientProvider client={queryClient}>
-        <HomePage />
-      </QueryClientProvider>,
-    );
+    mount();
     expect(
       await screen.findByRole('button', { name: 'Coba lagi' }),
     ).toBeTruthy();
   });
+});
+
+it('summarizes the entire default range and lists only the five latest records', async () => {
+  const rows = Array.from({ length: 14 }, (_, i) => ({
+    ...today(
+      i < 12 ? 'SELESAI' : i === 12 ? 'BELUM_LENGKAP' : 'SEDANG_BEKERJA',
+    ),
+    attendanceId: `synthetic-${i}`,
+    workDate: `2026-12-${String(18 - i).padStart(2, '0')}`,
+    durationSeconds: i < 12 ? (i % 2 ? 8 : 6) * 3600 : null,
+    evidence: [],
+  }));
+  const mock = stubFetch('BELUM_ABSEN');
+  mock.mockImplementation((url: string) =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify(
+          url.endsWith('/today')
+            ? today('BELUM_ABSEN')
+            : {
+                ...emptyHistory,
+                data: rows,
+                meta: { page: 1, limit: 100, total: 14, totalPages: 1 },
+              },
+        ),
+      ),
+    ),
+  );
+  mount();
+  const section = screen.getByRole('region', { name: '30 hari terakhir' });
+  expect(await within(section).findByText('12')).toBeTruthy();
+  expect(within(section).getByText('1')).toBeTruthy();
+  expect(within(section).getByText('7 j 0 m')).toBeTruthy();
+  const list = within(section).getByRole('list');
+  expect(within(list).getAllByRole('listitem')).toHaveLength(5);
+  expect(within(list).getByText('Jumat, 18 Desember 2026')).toBeTruthy();
+  expect(within(list).queryByText('Minggu, 13 Desember 2026')).toBeNull();
+  expect(
+    screen.getByRole('link', { name: 'Lihat semua' }).getAttribute('href'),
+  ).toBe('/riwayat');
+  expect(mock).toHaveBeenCalledWith(
+    '/api/v1/attendances/me?limit=100',
+    expect.anything(),
+  );
+  expect(
+    screen.queryByRole('region', { name: 'Hari ini di kantor' }),
+  ).toBeNull();
+  expect(
+    mock.mock.calls.some(([url]) => url.includes('/monitoring/summary')),
+  ).toBe(false);
+});
+
+it('shows empty history and no average when there are no completed days', async () => {
+  stubFetch('BELUM_ABSEN');
+  mount();
+  expect(
+    await screen.findByText('Belum ada absensi dalam 30 hari terakhir.'),
+  ).toBeTruthy();
+  const section = screen.getByRole('region', { name: '30 hari terakhir' });
+  expect(within(section).getAllByText('0')).toHaveLength(2);
+  expect(within(section).getByText('—')).toBeTruthy();
+});
+
+it('keeps attendance usable when history fails and retries history independently', async () => {
+  let failed = true;
+  const mock = stubFetch('BELUM_ABSEN');
+  mock.mockImplementation((url: string) =>
+    Promise.resolve(
+      url.endsWith('/today')
+        ? new Response(JSON.stringify(today('BELUM_ABSEN')))
+        : failed
+          ? new Response(JSON.stringify({ code: 'UPSTREAM_UNAVAILABLE' }), {
+              status: 503,
+            })
+          : new Response(JSON.stringify(emptyHistory)),
+    ),
+  );
+  mount();
+  const section = screen.getByRole('region', { name: '30 hari terakhir' });
+  const retry = await within(section).findByRole('button', {
+    name: 'Coba lagi',
+  });
+  expect(
+    screen
+      .getByRole('button', { name: 'Absen Masuk' })
+      .hasAttribute('disabled'),
+  ).toBe(false);
+  failed = false;
+  await userEvent.click(retry);
+  expect(
+    await within(section).findByText(
+      'Belum ada absensi dalam 30 hari terakhir.',
+    ),
+  ).toBeTruthy();
+  expect(
+    mock.mock.calls.filter(([url]) => url.endsWith('/today')),
+  ).toHaveLength(1);
+});
+
+it('loads HR totals independently, never substitutes zeros during an outage, and retries', async () => {
+  let failed = true;
+  const mock = stubFetch('BELUM_ABSEN');
+  mock.mockImplementation((url: string) =>
+    Promise.resolve(
+      url.includes('/monitoring/summary')
+        ? failed
+          ? new Response(JSON.stringify({ code: 'UPSTREAM_TIMEOUT' }), {
+              status: 504,
+            })
+          : new Response(
+              JSON.stringify({
+                total: 26,
+                belumAbsen: 10,
+                sedangBekerja: 9,
+                selesai: 7,
+                workDate: '2026-12-18',
+              }),
+            )
+        : new Response(
+            JSON.stringify(
+              url.endsWith('/today') ? today('BELUM_ABSEN') : emptyHistory,
+            ),
+          ),
+    ),
+  );
+  mount(true);
+  const office = screen.getByRole('region', { name: 'Hari ini di kantor' });
+  expect(
+    await within(office).findByText('Data absensi sedang tidak tersedia'),
+  ).toBeTruthy();
+  expect(within(office).queryByText('0')).toBeNull();
+  expect(
+    await screen.findByText('Belum ada absensi dalam 30 hari terakhir.'),
+  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Absen Masuk' })).toBeTruthy();
+  failed = false;
+  await userEvent.click(
+    within(office).getByRole('button', { name: 'Coba lagi' }),
+  );
+  for (const value of ['26', '10', '9', '7'])
+    expect(await within(office).findByText(value)).toBeTruthy();
+  expect(
+    within(office)
+      .getByRole('link', { name: 'Monitoring' })
+      .getAttribute('href'),
+  ).toBe('/monitoring');
+});
+
+it('shows skeletons while each dashboard block loads', () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => new Promise<Response>(() => undefined)),
+  );
+  mount(true);
+  expect(screen.getByLabelText('Memuat riwayat pribadi')).toBeTruthy();
+  expect(screen.getByLabelText('Memuat ringkasan kantor')).toBeTruthy();
 });

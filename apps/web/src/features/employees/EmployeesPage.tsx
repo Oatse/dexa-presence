@@ -267,9 +267,10 @@ export function EmployeesPage() {
           </Button>
         }
       />
-      <Card className="mb-5 p-4">
-        <div className="grid items-end gap-3 sm:grid-cols-[2fr_1fr_1fr]">
+      <div className="filter-toolbar">
+        <div className="grid items-end gap-3 sm:grid-cols-[2fr_1fr_1fr_auto]">
           <form
+            id="employee-search-form"
             key={q}
             className="flex items-end gap-2"
             onSubmit={(event) => {
@@ -289,9 +290,6 @@ export function EmployeesPage() {
                 maxLength={100}
               />
             </div>
-            <Button variant="secondary" type="submit">
-              Cari
-            </Button>
           </form>
           <div>
             <Label htmlFor="department-filter">Departemen</Label>
@@ -323,8 +321,11 @@ export function EmployeesPage() {
               <option value="ALL">Semua</option>
             </select>
           </div>
+          <Button variant="secondary" type="submit" form="employee-search-form">
+            Terapkan
+          </Button>
         </div>
-      </Card>
+      </div>
       {departments.isError && (
         <ErrorState
           error={departments.error}

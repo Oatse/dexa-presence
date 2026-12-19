@@ -6,7 +6,13 @@ import { api, ApiError, meKey, queryClient } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
 import { Button } from '../../components/ui/button';
 
-export function LogoutButton() {
+export function LogoutButton({
+  className,
+  variant = 'secondary',
+}: {
+  className?: string;
+  variant?: 'secondary' | 'ghost';
+}) {
   const [pending, setPending] = useState(false);
   const navigate = useNavigate();
   async function logout() {
@@ -29,7 +35,8 @@ export function LogoutButton() {
   }
   return (
     <Button
-      variant="secondary"
+      variant={variant}
+      className={className}
       disabled={pending}
       onClick={() => void logout()}
     >

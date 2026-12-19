@@ -86,7 +86,7 @@ test('protected request expiry preserves current path and query through login', 
   await signIn(page, 'hr@example.com', hrPassword);
   await expect(page).toHaveURL(/\/karyawan$/);
   await page.getByLabel('Cari', { exact: true }).fill('Budi');
-  await page.getByRole('button', { name: 'Cari', exact: true }).click();
+  await page.getByRole('button', { name: 'Terapkan', exact: true }).click();
   await expect(page).toHaveURL(/q=Budi/);
   await page.route('**/api/v1/employees?*', (route) =>
     route.fulfill({

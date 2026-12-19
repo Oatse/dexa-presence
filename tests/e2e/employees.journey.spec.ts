@@ -86,7 +86,7 @@ test('HR provisions an employee, employee changes the temporary password, HR res
     ).toBeVisible();
 
     await hrPage.getByLabel('Cari', { exact: true }).fill(email);
-    await hrPage.getByRole('button', { name: 'Cari', exact: true }).click();
+    await hrPage.getByRole('button', { name: 'Terapkan', exact: true }).click();
     const row = hrPage.getByRole('row').filter({ hasText: email });
     // boundingBox() does not wait, so wait for the searched row first.
     await expect(row.getByText('Lainnya', { exact: true })).toBeVisible();
