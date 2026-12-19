@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { isUUID } from '../../common/uuid';
+import { parseLocation } from './location';
 import { AttendanceService } from './attendance.service';
 
 // Behind InternalTokenGuard: the Gateway is the only caller and sets the actor from the session.
@@ -76,19 +77,29 @@ export class AttendanceController {
     @Headers('x-actor-employee-id') actor?: string,
     @Headers('idempotency-key') key?: string,
     @Body() photo?: unknown,
+    @Headers('x-attendance-location') location?: string,
   ) {
-    return this.attendance.checkIn(required(actor), required(key), jpeg(photo));
+    return this.attendance.checkIn(
+      required(actor),
+      required(key),
+      jpeg(photo),
+      undefined,
+      parseLocation(location),
+    );
   }
   @Post('check-out')
   checkOut(
     @Headers('x-actor-employee-id') actor?: string,
     @Headers('idempotency-key') key?: string,
     @Body() photo?: unknown,
+    @Headers('x-attendance-location') location?: string,
   ) {
     return this.attendance.checkOut(
       required(actor),
       required(key),
       jpeg(photo),
+      undefined,
+      parseLocation(location),
     );
   }
 }

@@ -5,6 +5,11 @@ import { join } from 'node:path';
 import { ConflictException } from '@nestjs/common';
 import sharp from 'sharp';
 import type { Prisma } from '../src/generated/prisma/client';
+import { RecordsService } from '../src/modules/attendance/records.service';
+import {
+  parseLocation,
+  type AttendanceLocation,
+} from '../src/modules/attendance/location';
 import { AttendanceService } from '../src/modules/attendance/attendance.service';
 import { LocalPhotoStore } from '../src/modules/storage/local-photo.store';
 import { PrismaService } from '../src/prisma.service';
@@ -67,11 +72,19 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
   });
 
   const files = () => readdir(photoDir);
-  const checkIn = (now = clock, key = randomUUID(), bytes = photo) =>
-    service.checkIn(employeeId, key, bytes, now);
+  const checkIn = (
+    now = clock,
+    key = randomUUID(),
+    bytes = photo,
+    location: AttendanceLocation | null = null,
+  ) => service.checkIn(employeeId, key, bytes, now, location);
 
-  const checkOut = (now = todayEvening, key = randomUUID(), bytes = photo) =>
-    service.checkOut(employeeId, key, bytes, now);
+  const checkOut = (
+    now = todayEvening,
+    key = randomUUID(),
+    bytes = photo,
+    location: AttendanceLocation | null = null,
+  ) => service.checkOut(employeeId, key, bytes, now, location);
 
   const rows = () => prisma.attendance.findMany({ where: { employeeId } });
   async function expectFilesMatchEvidence() {
@@ -86,6 +99,298 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
     if (!row) throw new Error('Expected one attendance row');
     return row;
   }
+
+  const location = parseLocation(
+    '{"latitude":-6.2550114,"longitude":106.7990874,"accuracyM":12.345,"altitudeM":55.126,"deviceCapturedAt":"2026-12-17T11:02:40Z"}',
+  )!;
+  const otherLocation = {
+    ...location,
+    latitude: -6.3,
+    altitudeM: null,
+    deviceCapturedAt: null,
+  };
+
+  it('stores separate locations atomically and returns them only in authorized detail, hiding legacy and expired metadata', async () => {
+    const records = new RecordsService(prisma, () => clock);
+    const { attendanceId } = await checkIn(
+      todayMorning,
+      randomUUID(),
+      photo,
+      location,
+    );
+    await checkOut(todayEvening, randomUUID(), photo, otherLocation);
+    const detail = await records.detail(attendanceId, employeeId, 'EMPLOYEE');
+    expect(detail).toMatchObject({
+      checkInLocation: location,
+      checkOutLocation: otherLocation,
+      checkInAt: todayMorning,
+      checkOutAt: todayEvening,
+    });
+    expect(
+      await records.detail(attendanceId, randomUUID(), 'HR_ADMIN'),
+    ).toEqual(detail);
+    await expect(
+      records.detail(attendanceId, randomUUID(), 'EMPLOYEE'),
+    ).rejects.toMatchObject({ status: 404 });
+    const evidence = await prisma.attendanceEvidence.findMany({
+      where: { attendanceId },
+    });
+    expect(evidence[0]!.fileHash).toBe(evidence[1]!.fileHash);
+    for (const item of evidence) {
+      expect(item.fileHash).toBe(
+        createHash('sha256')
+          .update(await readFile(join(photoDir, `${item.storageKey}.jpg`)))
+          .digest('hex'),
+      );
+    }
+    expect((await records.list({}, {})).data[0]).not.toHaveProperty(
+      'checkInLocation',
+    );
+    expect((await service.todayBatch([employeeId])).rows[0]).not.toHaveProperty(
+      'checkInLocation',
+    );
+    expect(await service.today(employeeId)).not.toHaveProperty(
+      'checkInLocation',
+    );
+    await prisma.attendanceEvidence.updateMany({
+      where: { attendanceId, type: 'CHECK_IN' },
+      data: { deletedAt: todayEvening },
+    });
+    expect(
+      await records.detail(attendanceId, employeeId, 'EMPLOYEE'),
+    ).toMatchObject({ checkInLocation: null, checkOutLocation: otherLocation });
+    const legacy = await checkIn(yesterdayMorning);
+    expect(
+      await records.detail(legacy.attendanceId, employeeId, 'EMPLOYEE'),
+    ).toMatchObject({ checkInLocation: null, checkOutLocation: null });
+    await expectFilesMatchEvidence();
+  });
+
+  it.each(['CHECK_IN', 'CHECK_OUT'] as const)(
+    'replays canonical %s locations concurrently, after midnight and after a lost response',
+    async (type) => {
+      if (type === 'CHECK_OUT') await checkIn();
+      const submit = type === 'CHECK_IN' ? checkIn : checkOut;
+      const now = type === 'CHECK_IN' ? todayMorning : todayEvening;
+      const key = randomUUID();
+      const reordered = {
+        deviceCapturedAt: location.deviceCapturedAt,
+        altitudeM: location.altitudeM,
+        accuracyM: location.accuracyM,
+        longitude: location.longitude,
+        latitude: location.latitude,
+      };
+      const transaction = prisma.$transaction.bind(prisma);
+      jest
+        .spyOn(prisma, '$transaction')
+        .mockImplementationOnce(
+          async (run: (tx: Prisma.TransactionClient) => Promise<unknown>) => {
+            await transaction(run);
+            throw new Error('commit response lost');
+          },
+        );
+      const first = await submit(now, key, photo, location);
+      expect(
+        await submit(new Date('2026-12-18T17:30:00Z'), key, photo, reordered),
+      ).toEqual(first);
+      for (const result of await Promise.all(
+        Array.from({ length: 5 }, () => submit(now, key, photo, reordered)),
+      ))
+        expect(result).toEqual(first);
+      expect(
+        await prisma.attendanceEvidence.count({
+          where: { idempotencyKey: key },
+        }),
+      ).toBe(1);
+      await expectFilesMatchEvidence();
+    },
+  );
+
+  it.each(['CHECK_IN', 'CHECK_OUT'] as const)(
+    'races new identical %s locations to one evidence and photo',
+    async (type) => {
+      if (type === 'CHECK_OUT') await checkIn();
+      const submit = type === 'CHECK_IN' ? checkIn : checkOut;
+      const key = randomUUID();
+      const results = await Promise.all(
+        Array.from({ length: 5 }, () =>
+          submit(todayEvening, key, photo, location),
+        ),
+      );
+      for (const result of results) expect(result).toEqual(results[0]);
+      expect(
+        await prisma.attendanceEvidence.count({
+          where: { idempotencyKey: key },
+        }),
+      ).toBe(1);
+      await expectFilesMatchEvidence();
+    },
+  );
+
+  it.each(['CHECK_IN', 'CHECK_OUT'] as const)(
+    'rejects changed, added and removed %s locations in normal replay and a missed initial lookup',
+    async (type) => {
+      if (type === 'CHECK_OUT') await checkIn();
+      const submit = type === 'CHECK_IN' ? checkIn : checkOut;
+      const key = randomUUID();
+      await submit(todayEvening, key, photo, location);
+      for (const changed of [otherLocation, null]) {
+        expect(
+          await conflictCode(submit(todayEvening, key, photo, changed)),
+        ).toBe('IDEMPOTENCY_CONFLICT');
+        jest
+          .spyOn(prisma.attendanceEvidence, 'findUnique')
+          .mockResolvedValueOnce(null);
+        expect(
+          await conflictCode(submit(todayEvening, key, photo, changed)),
+        ).toBe('IDEMPOTENCY_CONFLICT');
+      }
+      // A genuinely legacy fingerprint also rejects adding metadata to an existing receipt.
+      const legacyKey = randomUUID();
+      await service.checkIn(randomUUID(), legacyKey, photo, todayMorning);
+      const legacyEvidence = await prisma.attendanceEvidence.findUniqueOrThrow({
+        where: { idempotencyKey: legacyKey },
+        include: { attendance: true },
+      });
+      expect(legacyEvidence.requestHash).toBe(
+        createHash('sha256').update('CHECK_IN:').update(photo).digest('hex'),
+      );
+      expect(
+        await service.checkIn(
+          legacyEvidence.attendance.employeeId,
+          legacyKey,
+          photo,
+          todayEvening,
+        ),
+      ).toMatchObject({ attendanceId: legacyEvidence.attendanceId });
+      expect(
+        await conflictCode(
+          service.checkIn(
+            legacyEvidence.attendance.employeeId,
+            legacyKey,
+            photo,
+            todayMorning,
+            location,
+          ),
+        ),
+      ).toBe('IDEMPOTENCY_CONFLICT');
+      await expectFilesMatchEvidence();
+    },
+  );
+
+  it.each(['CHECK_IN', 'CHECK_OUT'] as const)(
+    'rejects a different %s location won during commit reconciliation and cleans the losing file',
+    async (type) => {
+      if (type === 'CHECK_OUT') await checkIn();
+      const submit = type === 'CHECK_IN' ? checkIn : checkOut;
+      const key = randomUUID();
+      jest.spyOn(prisma, '$transaction').mockImplementationOnce(async () => {
+        await submit(todayEvening, key, photo, otherLocation);
+        throw new Error('lost competing commit');
+      });
+      expect(
+        await conflictCode(submit(todayEvening, key, photo, location)),
+      ).toBe('IDEMPOTENCY_CONFLICT');
+      await expectFilesMatchEvidence();
+      const stored = await prisma.attendanceEvidence.findUniqueOrThrow({
+        where: { idempotencyKey: key },
+      });
+      expect(stored.latitude?.toNumber()).toBe(otherLocation.latitude);
+    },
+  );
+
+  it.each(['CHECK_IN', 'CHECK_OUT'] as const)(
+    'rejects mismatching %s payloads even when reconciliation finds this attempt storage key',
+    async (type) => {
+      if (type === 'CHECK_OUT') await checkIn();
+      const submit = type === 'CHECK_IN' ? checkIn : checkOut;
+      const key = randomUUID();
+      const transaction = prisma.$transaction.bind(prisma);
+      jest
+        .spyOn(prisma, '$transaction')
+        .mockImplementationOnce(
+          async (run: (tx: Prisma.TransactionClient) => Promise<unknown>) => {
+            await transaction(run);
+            const committed = await prisma.attendanceEvidence.findUniqueOrThrow(
+              { where: { idempotencyKey: key }, include: { attendance: true } },
+            );
+            jest
+              .spyOn(prisma.attendanceEvidence, 'findUnique')
+              .mockResolvedValueOnce({
+                ...committed,
+                requestHash: '0'.repeat(64),
+              });
+            throw new Error('uncertain commit');
+          },
+        );
+      expect(
+        await conflictCode(submit(todayEvening, key, photo, location)),
+      ).toBe('IDEMPOTENCY_CONFLICT');
+      // A referenced file must remain available even when reconciliation rejects the metadata.
+      await expectFilesMatchEvidence();
+    },
+  );
+
+  it.each(['CHECK_IN', 'CHECK_OUT'] as const)(
+    'races different %s locations with the same key and accepts exactly one',
+    async (type) => {
+      if (type === 'CHECK_OUT') await checkIn();
+      const submit = type === 'CHECK_IN' ? checkIn : checkOut;
+      const key = randomUUID();
+      const results = await Promise.allSettled([
+        submit(todayEvening, key, photo, location),
+        submit(todayEvening, key, photo, otherLocation),
+      ]);
+      expect(
+        results.filter((item) => item.status === 'fulfilled'),
+      ).toHaveLength(1);
+      const rejected = results.find((item) => item.status === 'rejected');
+      expect(rejected?.reason as unknown).toMatchObject({
+        status: 409,
+        response: { code: 'IDEMPOTENCY_CONFLICT' },
+      });
+      await expectFilesMatchEvidence();
+    },
+  );
+
+  it('separates location metadata from original JPEG bytes in replay matching', async () => {
+    const key = randomUUID();
+    await checkIn(todayMorning, key, photo, location);
+    const changedBytes = Buffer.concat([
+      photo,
+      Buffer.from(`\0location:v1:${JSON.stringify(location)}`),
+    ]);
+    expect(await conflictCode(checkIn(todayEvening, key, changedBytes))).toBe(
+      'IDEMPOTENCY_CONFLICT',
+    );
+  });
+
+  it('enforces location completeness and all ranges at the database boundary', async () => {
+    const { attendanceId } = await checkIn();
+    for (const data of [
+      { latitude: 1 },
+      { longitude: 1 },
+      { accuracyM: 1 },
+      { altitudeM: 1 },
+      { deviceCapturedAt: todayMorning },
+      { latitude: 91, longitude: 0, accuracyM: 0 },
+      { latitude: -91, longitude: 0, accuracyM: 0 },
+      { latitude: 0, longitude: 181, accuracyM: 0 },
+      { latitude: 0, longitude: -181, accuracyM: 0 },
+      { latitude: 0, longitude: 0, accuracyM: -1 },
+      { latitude: 0, longitude: 0, accuracyM: 1000001 },
+      { latitude: 0, longitude: 0, accuracyM: 0, altitudeM: -12001 },
+      { latitude: 0, longitude: 0, accuracyM: 0, altitudeM: 100001 },
+    ])
+      await expect(
+        prisma.attendanceEvidence.updateMany({ where: { attendanceId }, data }),
+      ).rejects.toThrow(
+        /evidence_(location_complete|latitude_range|longitude_range|accuracy_range|altitude_range)/,
+      );
+    expect(
+      (await prisma.attendanceEvidence.findFirstOrThrow()).latitude,
+    ).toBeNull();
+  });
 
   it('rejects a second check-in and keeps one row', async () => {
     await checkIn(todayMorning);
@@ -473,7 +778,9 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
             ),
         );
       await expect(
-        type === 'CHECK_IN' ? checkIn() : checkOut(),
+        type === 'CHECK_IN'
+          ? checkIn(todayMorning, randomUUID(), photo, location)
+          : checkOut(todayEvening, randomUUID(), photo, location),
       ).rejects.toThrow('forced evidence failure');
       spy.mockRestore();
       expect(await rows()).toHaveLength(type === 'CHECK_IN' ? 0 : 1);

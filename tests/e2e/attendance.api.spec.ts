@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { APIRequestContext } from '@playwright/test';
 import type {
   AttendanceToday,
+  AttendanceDetail,
   CheckInReceipt,
 } from '../../packages/contracts/src/index.js';
 import {
@@ -34,7 +35,12 @@ async function signIn(
   ...credentials: [identifier?: string, password?: string]
 ) {
   const { csrfToken } = await actor(await login(request, ...credentials));
-  return (buffer: Buffer, key: string = randomUUID(), action = 'check-in') =>
+  return (
+    buffer: Buffer,
+    key: string = randomUUID(),
+    action = 'check-in',
+    location?: string,
+  ) =>
     request.post(`/api/v1/attendances/${action}`, {
       headers: {
         Origin: baseURL,
@@ -42,6 +48,7 @@ async function signIn(
         'Idempotency-Key': key,
       },
       multipart: {
+        ...(location === undefined ? {} : { location }),
         photo: { name: 'photo.jpg', mimeType: 'image/jpeg', buffer },
       },
     });
@@ -183,4 +190,105 @@ test('checkout requires check-in, stores evidence and replays the original recei
     checkInAt: entered.occurredAt,
     checkOutAt: receipt.occurredAt,
   });
+});
+
+test('optional locations survive both HTTP hops and replay only canonical metadata, with owner/HR detail privacy', async ({
+  request,
+  playwright,
+}) => {
+  const submit = await signIn(request);
+  const location = {
+    latitude: -6.255011,
+    longitude: 106.799087,
+    accuracyM: 12.35,
+    altitudeM: 55.13,
+    deviceCapturedAt: '2026-12-17T11:02:40.000Z',
+  };
+  const raw =
+    '{"accuracyM":12.345,"longitude":106.7990874,"latitude":-6.2550114,"deviceCapturedAt":"2026-12-17T11:02:40Z","altitudeM":55.126}';
+  await problem(
+    await submit(
+      synthetic,
+      randomUUID(),
+      'check-in',
+      '{"latitude":91,"longitude":0,"accuracyM":0}',
+    ),
+    400,
+    'VALIDATION_FAILED',
+  );
+  expect(photoCount()).toBe(0);
+  const key = randomUUID();
+  const first = await submit(synthetic, key, 'check-in', raw);
+  expect(first.status()).toBe(201);
+  const receipt = (await first.json()) as CheckInReceipt;
+  const replay = await submit(
+    synthetic,
+    key,
+    'check-in',
+    JSON.stringify(location),
+  );
+  expect(replay.status()).toBe(201);
+  expect(await replay.json()).toEqual(receipt);
+  await problem(await submit(synthetic, key), 409, 'IDEMPOTENCY_CONFLICT');
+  await problem(
+    await submit(
+      synthetic,
+      key,
+      'check-in',
+      JSON.stringify({ ...location, accuracyM: 13 }),
+    ),
+    409,
+    'IDEMPOTENCY_CONFLICT',
+  );
+  const checkoutLocation = {
+    ...location,
+    latitude: -6.3,
+    altitudeM: null,
+    deviceCapturedAt: null,
+  };
+  const outKey = randomUUID();
+  expect(
+    (
+      await submit(
+        synthetic,
+        outKey,
+        'check-out',
+        JSON.stringify(checkoutLocation),
+      )
+    ).status(),
+  ).toBe(201);
+  await problem(
+    await submit(synthetic, outKey, 'check-out'),
+    409,
+    'IDEMPOTENCY_CONFLICT',
+  );
+  const detailResponse = await request.get(
+    `/api/v1/attendances/${receipt.attendanceId}`,
+  );
+  expect(detailResponse.status()).toBe(200);
+  expect(detailResponse.headers()['cache-control']).toBe('private, no-store');
+  const detail = (await detailResponse.json()) as AttendanceDetail;
+  expect(detail).toMatchObject({
+    checkInLocation: location,
+    checkOutLocation: checkoutLocation,
+    checkInAt: receipt.occurredAt,
+  });
+  const history = await request.get('/api/v1/attendances/me');
+  expect(await history.text()).not.toContain('Location');
+  const hr = await playwright.request.newContext({ baseURL });
+  try {
+    await actor(await login(hr, 'hr@example.com', hrPassword));
+    const hrResponse = await hr.get(
+      `/api/v1/attendances/${receipt.attendanceId}`,
+    );
+    expect(hrResponse.status()).toBe(200);
+    expect(hrResponse.headers()['cache-control']).toBe('private, no-store');
+    expect(await hrResponse.json()).toEqual(detail);
+    expect(await (await hr.get('/api/v1/attendances')).text()).not.toContain(
+      'Location',
+    );
+  } finally {
+    await hr.dispose();
+  }
+  expect(photoCount()).toBe(2);
 });

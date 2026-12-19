@@ -1,3 +1,4 @@
+import { RecordsController } from '../src/modules/attendance/records.controller';
 import { EmployeesController } from '../src/modules/employees/employees.controller';
 import { HistoryController } from '../src/modules/attendance/history.controller';
 import 'reflect-metadata';
@@ -30,6 +31,7 @@ describe('Swagger configuration', () => {
         AttendanceController,
         MonitoringController,
         HistoryController,
+        RecordsController,
       ],
       providers: [
         { provide: InternalClient, useValue: {} },
@@ -127,6 +129,40 @@ describe('Swagger configuration', () => {
     });
     expect(document.components?.schemas).toHaveProperty('ProblemDto');
     expect(document.components?.schemas).toHaveProperty('AuthResponseDto');
+    for (const action of ['check-in', 'check-out']) {
+      const operation = document.paths[`/api/v1/attendances/${action}`]!.post!;
+      expect(operation.requestBody).toMatchObject({
+        content: {
+          'multipart/form-data': {
+            schema: {
+              required: ['photo'],
+              properties: { location: { type: 'string', maxLength: 1024 } },
+            },
+          },
+        },
+      });
+    }
+    expect(
+      document.paths['/api/v1/attendances/{id}']!.get!.responses['200'],
+    ).toHaveProperty(
+      'content.application/json.schema.$ref',
+      '#/components/schemas/AttendanceDetailDto',
+    );
+    expect(document.components?.schemas?.AttendanceDetailDto).toMatchObject({
+      properties: {
+        checkInLocation: { nullable: true },
+        checkOutLocation: { nullable: true },
+      },
+    });
+    expect(document.components?.schemas?.AttendanceLocationDto).toMatchObject({
+      required: [
+        'latitude',
+        'longitude',
+        'accuracyM',
+        'altitudeM',
+        'deviceCapturedAt',
+      ],
+    });
     const login = document.paths['/api/v1/auth/login']!.post!;
     for (const status of ['400', '401', '403', '429', '503', '504'])
       expect(login.responses[status]).toHaveProperty(

@@ -29,17 +29,22 @@ model Attendance {
 }
 
 model AttendanceEvidence {
-  id             String       @id @default(uuid()) @db.Char(36)
-  attendanceId   String       @map("attendance_id") @db.Char(36)
-  type           EvidenceType
-  storageKey     String       @unique @map("storage_key") @db.VarChar(191)
-  fileSize       Int          @map("file_size")
-  idempotencyKey String       @unique @map("idempotency_key") @db.Char(36)
-  requestHash    String       @map("request_hash") @db.Char(64)
-  fileHash       String?      @map("file_hash") @db.Char(64)
-  deletedAt      DateTime?    @map("deleted_at") @db.DateTime(3)
-  createdAt      DateTime     @default(now()) @map("created_at") @db.DateTime(3)
-  attendance     Attendance   @relation(fields: [attendanceId], references: [id], onDelete: Restrict)
+  id               String       @id @default(uuid()) @db.Char(36)
+  attendanceId     String       @map("attendance_id") @db.Char(36)
+  type             EvidenceType
+  storageKey       String       @unique @map("storage_key") @db.VarChar(191)
+  fileSize         Int          @map("file_size")
+  idempotencyKey   String       @unique @map("idempotency_key") @db.Char(36)
+  requestHash      String       @map("request_hash") @db.Char(64)
+  fileHash         String?      @map("file_hash") @db.Char(64)
+  latitude         Decimal?     @map("latitude") @db.Decimal(9, 6)
+  longitude        Decimal?     @map("longitude") @db.Decimal(9, 6)
+  accuracyM        Decimal?     @map("accuracy_m") @db.Decimal(10, 2)
+  altitudeM        Decimal?     @map("altitude_m") @db.Decimal(10, 2)
+  deviceCapturedAt DateTime?    @map("device_captured_at") @db.DateTime(3)
+  deletedAt        DateTime?    @map("deleted_at") @db.DateTime(3)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.DateTime(3)
+  attendance       Attendance   @relation(fields: [attendanceId], references: [id], onDelete: Restrict)
 
   @@unique([attendanceId, type])
   @@index([deletedAt, createdAt])

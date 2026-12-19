@@ -245,7 +245,17 @@ it.each(['today', 'summary'] as const)(
 );
 
 it('forwards only the resolved detail actor/role, preserves 404, and validates UUID', async () => {
-  const attendance = jest.fn().mockResolvedValue(row);
+  const attendance = jest.fn().mockResolvedValue({
+    ...row,
+    checkInLocation: {
+      latitude: -6,
+      longitude: 106,
+      accuracyM: 12,
+      altitudeM: null,
+      deviceCapturedAt: null,
+    },
+    checkOutLocation: null,
+  });
   const workforce = jest.fn().mockResolvedValue([employee]);
   const controller = new RecordsController({
     workforce,
@@ -256,6 +266,10 @@ it('forwards only the resolved detail actor/role, preserves 404, and validates U
     expect(
       (await controller.detail(actorReq, row.attendanceId)).employee,
     ).toEqual(employee);
+    expect(await controller.detail(actorReq, row.attendanceId)).toMatchObject({
+      checkInLocation: { latitude: -6 },
+      checkOutLocation: null,
+    });
     expect(attendance).toHaveBeenLastCalledWith(
       {
         method: 'GET',

@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Headers,
   HttpCode,
   Param,
@@ -21,6 +22,7 @@ export class RecordsController {
   }
 
   @Get(':id')
+  @Header('Cache-Control', 'private, no-store')
   detail(
     @Param('id') id: string,
     @Headers('x-actor-employee-id') actor: string,

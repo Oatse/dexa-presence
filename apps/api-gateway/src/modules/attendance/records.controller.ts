@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Header,
   Param,
   Query,
   Req,
@@ -16,9 +17,11 @@ import {
 } from '@nestjs/swagger';
 import type {
   AttendanceRecord,
+  AttendanceDetail,
   AttendanceRecordsResponse,
   Paginated,
 } from '@dexa/contracts';
+import { AttendanceDetailDto } from './attendance.dto';
 import { InternalClient } from '../../clients/internal.client';
 import type { AuthRequest } from '../../common/session.guard';
 import { problem } from '../../common/problem.dto';
@@ -103,13 +106,20 @@ export class RecordsController {
   }
 
   @Get(':id')
-  @ApiOkResponse({ description: 'Attendance detail for its owner or HR.' })
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({
+    type: AttendanceDetailDto,
+    description: 'Attendance detail for its owner or HR; private, no-store.',
+  })
   async detail(
     @Req() req: AuthRequest,
     @Param('id') id: string,
-  ): Promise<AttendanceRecord> {
+  ): Promise<AttendanceDetail> {
     if (!isUUID(id)) throw invalidQuery();
-    const row = await this.client.attendance<InternalRecord>(
+    const row = await this.client.attendance<
+      InternalRecord &
+        Pick<AttendanceDetail, 'checkInLocation' | 'checkOutLocation'>
+    >(
       {
         method: 'GET',
         path: `/${id}`,
@@ -121,10 +131,10 @@ export class RecordsController {
     return (await this.join([row], req.id))[0]!;
   }
 
-  private async join(
-    rows: InternalRecord[],
+  private async join<T extends InternalRecord>(
+    rows: T[],
     requestId: string,
-  ): Promise<AttendanceRecord[]> {
+  ): Promise<(Omit<T, 'employeeId'> & { employee: DirectoryRow })[]> {
     if (!rows.length) return [];
     const employees = await this.client.workforce<DirectoryRow[]>(
       {

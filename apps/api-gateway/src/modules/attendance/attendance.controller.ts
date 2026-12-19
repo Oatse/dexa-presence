@@ -1,6 +1,7 @@
 import {
   applyDecorators,
   BadRequestException,
+  Body,
   CallHandler,
   Controller,
   ExecutionContext,
@@ -32,6 +33,7 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
+import { parseLocation } from './location';
 import { InternalClient } from '../../clients/internal.client';
 import { problem, ProblemDto } from '../../common/problem.dto';
 import type { AuthRequest } from '../../common/session.guard';
@@ -47,7 +49,13 @@ const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 /** Multer stops reading at the size limit, so the Gateway never buffers an oversized photo. */
 @Injectable()
 class PhotoUpload extends FileInterceptor('photo', {
-  limits: { fileSize: MAX_PHOTO_BYTES, files: 1, fields: 0, parts: 1 },
+  limits: {
+    fileSize: MAX_PHOTO_BYTES,
+    files: 1,
+    fields: 1,
+    parts: 2,
+    fieldSize: 1024,
+  },
 }) {
   override async intercept(context: ExecutionContext, next: CallHandler) {
     try {
@@ -71,6 +79,14 @@ const PhotoSubmission = () =>
         type: 'object',
         required: ['photo'],
         properties: {
+          location: {
+            type: 'string',
+            maxLength: 1024,
+            description:
+              'Optional JSON device location (max 1024 UTF-8 bytes): latitude [-90,90], longitude [-180,180], accuracyM [0,1000000]; altitudeM null or [-12000,100000], deviceCapturedAt null or UTC ISO timestamp. Same key requires the same photo and canonical location.',
+            example:
+              '{"latitude":-6.255011,"longitude":106.799087,"accuracyM":12,"altitudeM":null,"deviceCapturedAt":null}',
+          },
           photo: {
             type: 'string',
             format: 'binary',
@@ -175,7 +191,7 @@ export class AttendanceController {
   @ApiOperation({
     summary: 'Check in with a fresh camera photo',
     description:
-      'The server records the time. Retrying with the same Idempotency-Key and photo returns the original receipt without a new record.',
+      'The server records the time. Retrying with the same Idempotency-Key, photo and location returns the original receipt without a new record.',
   })
   @PhotoSubmission()
   @ApiCreatedResponse({
@@ -184,21 +200,22 @@ export class AttendanceController {
   })
   @problem(
     409,
-    'ALREADY_CHECKED_IN, or IDEMPOTENCY_CONFLICT when the key was used with another photo',
+    'ALREADY_CHECKED_IN, or IDEMPOTENCY_CONFLICT when the key was used with another photo or location',
   )
   @Post('check-in')
   checkIn(
     @Req() req: AuthRequest,
     @Headers('idempotency-key') key?: string,
     @UploadedFile() photo?: { buffer: Buffer },
+    @Body() fields?: unknown,
   ): Promise<AttendanceReceipt> {
-    return this.submit('check-in', req, key, photo);
+    return this.submit('check-in', req, key, photo, fields);
   }
 
   @ApiOperation({
     summary: 'Check out with a fresh camera photo',
     description:
-      'The server records the time. Retrying with the same Idempotency-Key and photo returns the original receipt without a new record.',
+      'The server records the time. Retrying with the same Idempotency-Key, photo and location returns the original receipt without a new record.',
   })
   @PhotoSubmission()
   @ApiCreatedResponse({
@@ -207,15 +224,16 @@ export class AttendanceController {
   })
   @problem(
     409,
-    'NOT_CHECKED_IN, ALREADY_CHECKED_OUT, or IDEMPOTENCY_CONFLICT when the key was used with another photo',
+    'NOT_CHECKED_IN, ALREADY_CHECKED_OUT, or IDEMPOTENCY_CONFLICT when the key was used with another photo or location',
   )
   @Post('check-out')
   checkOut(
     @Req() req: AuthRequest,
     @Headers('idempotency-key') key?: string,
     @UploadedFile() photo?: { buffer: Buffer },
+    @Body() fields?: unknown,
   ): Promise<AttendanceReceipt> {
-    return this.submit('check-out', req, key, photo);
+    return this.submit('check-out', req, key, photo, fields);
   }
 
   private submit(
@@ -223,9 +241,21 @@ export class AttendanceController {
     req: AuthRequest,
     key?: string,
     photo?: { buffer: Buffer },
+    fields?: unknown,
   ): Promise<AttendanceReceipt> {
     if (!photo?.buffer.length || !key || !isUUID(key, 4))
       throw new HttpException({ code: 'VALIDATION_FAILED' }, 400);
+    if (
+      fields !== undefined &&
+      (!fields ||
+        typeof fields !== 'object' ||
+        Array.isArray(fields) ||
+        Object.keys(fields).some((name) => name !== 'location'))
+    )
+      throw new HttpException({ code: 'VALIDATION_FAILED' }, 400);
+    const location = parseLocation(
+      (fields as Record<string, unknown> | undefined)?.location,
+    );
     return this.client.attendance<AttendanceReceipt>(
       {
         method: 'POST',
@@ -234,6 +264,9 @@ export class AttendanceController {
         headers: {
           'Content-Type': 'image/jpeg',
           'Idempotency-Key': key.toLowerCase(),
+          ...(location === null
+            ? {}
+            : { 'X-Attendance-Location': JSON.stringify(location) }),
         },
       },
       req.actor.employeeId,

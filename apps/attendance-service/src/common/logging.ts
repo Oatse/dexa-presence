@@ -16,6 +16,7 @@ export const logging: Params = {
     redact: [
       'req.headers.cookie',
       'req.headers.authorization',
+      'req.headers["x-attendance-location"]',
       'req.headers["x-internal-token"]',
       'res.headers["set-cookie"]',
     ],

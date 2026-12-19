@@ -25,6 +25,7 @@ Run lint and TypeScript checks, then unit and integration suites, build all four
 | V13 | Run retention twice, including an interrupted deletion | Retry succeeds, evidence marked expired, attendance unchanged, recent photo intact |
 | V14 | Reuse identical normalized photos on two distinct events and replay one event | HR sees a warning for reuse, submission accepted, retry alone adds no warning |
 | V15 | Follow README from a clean clone as a reviewer | Setup and tests match docs, links resolve, shared material has no secrets, real employee records or unsupported claims |
+| V16 | Submit optional device locations on both actions; deny/omit location, reorder JSON, race/retry with changed metadata, read as owner/HR/other employee and expire evidence | Legacy clients and V06–V08 still pass; locations remain separate, canonical and detail-only; invalid/duplicate/oversized metadata fails with 400, payload changes with the same key fail with 409; private detail, redacted logs, unchanged normalized-photo hash. Web checks also cover consent/denial/timeout, frozen retries, accessible stamp and optional map privacy/fallback |
 
 ## Reviewer journey
 

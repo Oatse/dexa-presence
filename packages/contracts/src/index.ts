@@ -146,3 +146,18 @@ export interface AttendanceRecord {
 export interface AttendanceRecordsResponse extends Paginated<AttendanceRecord> {
   range: { from: string; to: string };
 }
+
+/** Optional, untrusted device metadata attached to one attendance evidence. */
+export interface AttendanceLocation {
+  latitude: number;
+  longitude: number;
+  accuracyM: number;
+  altitudeM: number | null;
+  deviceCapturedAt: string | null;
+}
+
+/** GET /attendances/:id only; lists do not expose location. */
+export interface AttendanceDetail extends AttendanceRecord {
+  checkInLocation: AttendanceLocation | null;
+  checkOutLocation: AttendanceLocation | null;
+}

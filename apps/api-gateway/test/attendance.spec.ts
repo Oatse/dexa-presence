@@ -52,6 +52,20 @@ describe('gateway attendance routes', () => {
           headers: req.headers,
           body: Buffer.concat(chunks),
         });
+        if (req.url === '/internal/employees/batch') {
+          res.end(
+            JSON.stringify([
+              {
+                employeeId: actor.employeeId,
+                nik: actor.nik,
+                fullName: actor.fullName,
+                department: 'Synthetic Department',
+                status: 'ACTIVE',
+              },
+            ]),
+          );
+          return;
+        }
         if (req.url?.startsWith('/internal/employees/eligible')) {
           res.statusCode = workforceFails ? 500 : 200;
           res.end(JSON.stringify(eligible));
@@ -202,6 +216,67 @@ describe('gateway attendance routes', () => {
     for (const header of ['cookie', 'x-csrf-token', 'origin'])
       expect(call!.headers[header]).toBeUndefined();
   });
+
+  it.each(['check-in', 'check-out'])(
+    'canonicalizes location for %s, preserving JPEG bytes and ignoring a forged header',
+    async (action) => {
+      reply = { status: 201, body: {} };
+      const raw =
+        '{"accuracyM":12.345,"longitude":106.7990874,"latitude":-6.2550114}';
+      const canonical =
+        '{"latitude":-6.255011,"longitude":106.799087,"accuracyM":12.35,"altitudeM":null,"deviceCapturedAt":null}';
+      await checkIn(jpeg, key, action)
+        .set('X-Attendance-Location', 'forged-location')
+        .field('location', raw)
+        .expect(201);
+      expect(calls[0]!.body).toEqual(jpeg);
+      expect(calls[0]!.headers['x-attendance-location']).toBe(canonical);
+      calls = [];
+      await checkIn(jpeg, key, action)
+        .set('X-Attendance-Location', canonical)
+        .expect(201);
+      expect(calls[0]!.headers['x-attendance-location']).toBeUndefined();
+      calls = [];
+      await checkIn(jpeg, key, action)
+        .field('location', raw.padEnd(1024))
+        .expect(201);
+      expect(calls[0]!.headers['x-attendance-location']).toBe(canonical);
+    },
+  );
+
+  it.each(['check-in', 'check-out'])(
+    'rejects malformed, duplicate, extra and oversized location parts on %s',
+    async (action) => {
+      const valid = '{"latitude":0,"longitude":0,"accuracyM":0}';
+      for (const response of [
+        await checkIn(jpeg, key, action).field('location', ''),
+        await checkIn(jpeg, key, action).field('location', 'null'),
+        await checkIn(jpeg, key, action).field(
+          'location',
+          '{"latitude":"1","longitude":0,"accuracyM":0}',
+        ),
+        await checkIn(jpeg, key, action).field('location', valid.padEnd(1025)),
+        await checkIn(jpeg, key, action).field(
+          'location',
+          valid + 'é'.repeat(500),
+        ),
+        await checkIn(jpeg, key, action)
+          .field('location', valid)
+          .field('location', valid),
+        await checkIn(jpeg, key, action).field('location[latitude]', '1'),
+        await checkIn(jpeg, key, action).field('location[]', valid),
+        await checkIn(jpeg, key, action).field('note', valid),
+        await checkIn(jpeg, key, action)
+          .field('location', valid)
+          .field('actor', 'forged'),
+      ]) {
+        expect(response.status).toBe(400);
+        expect(response.body).toMatchObject({ code: 'VALIDATION_FAILED' });
+        expect(response.text).not.toContain('latitude');
+      }
+      expect(calls).toHaveLength(0);
+    },
+  );
 
   it('forwards checkout bytes and returns the checkout receipt', async () => {
     reply = {
@@ -439,6 +514,16 @@ describe('gateway attendance routes', () => {
     );
     expect(missing.body).toMatchObject({ code: 'NOT_FOUND' });
     expect(missing.text).not.toContain('private-file');
+  });
+
+  it('marks attendance detail private and no-store', async () => {
+    reply.body = {
+      employeeId: actor.employeeId,
+      checkInLocation: null,
+      checkOutLocation: null,
+    };
+    const response = await get(`/attendances/${key}`).expect(200);
+    expect(response.headers['cache-control']).toBe('private, no-store');
   });
 
   it('rejects invalid evidence identifiers and types before the upstream call', async () => {

@@ -23,7 +23,7 @@ These are assessment assumptions. Dexa's internal attendance policies are unknow
 
 **Deactivation.** Remove the employee from the default active directory, block existing sessions on their next protected request and retain history. Reactivation keeps the NIK and requires a fresh login. Email and NIK remain reserved.
 
-**Attendance.** One session per employee per Asia/Jakarta calendar date. Both actions require a fresh camera capture in the UI. Store server time in UTC. No overnight checkout, automatic checkout, attendance edits or gallery input. Camera failure leads to troubleshooting and HR contact. A photo alone cannot establish location or liveness.
+**Attendance.** One session per employee per Asia/Jakarta calendar date. Both actions require a fresh camera capture in the UI. Store server time in UTC. No overnight checkout, automatic checkout, attendance edits or gallery input. Camera failure leads to troubleshooting and HR contact. Optional device-reported location may accompany each photo; it is not proof of presence and never determines attendance eligibility or HR decisions. A photo alone cannot establish location or liveness.
 
 | Condition | Display |
 | --- | --- |
@@ -38,4 +38,4 @@ Duration is the elapsed interval between the two timestamps. Missing checkout le
 
 ## Boundaries
 
-[The plan](PLAN.md) owns priority and timing. Defer corrections (possible H+2 window), invitations, administrator management, shifts and SSO. Exclude GPS, biometrics, payroll, leave, attendance scoring and event infrastructure. Reopen scope only when a requirement or verified blocker changes.
+[The plan](PLAN.md) owns priority and timing. Defer corrections (possible H+2 window), invitations, administrator management, shifts and SSO. Exclude geofencing, location tracking and GPS-based decisions, biometrics, payroll, leave, attendance scoring and event infrastructure. Reopen scope only when a requirement or verified blocker changes.

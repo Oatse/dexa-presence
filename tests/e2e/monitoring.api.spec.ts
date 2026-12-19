@@ -4,7 +4,7 @@ import type { APIRequestContext } from '@playwright/test';
 import type {
   AttendanceToday,
   AttendanceRecordsResponse,
-  AttendanceRecord,
+  AttendanceDetail,
   MonitoringSummary,
   CheckInReceipt,
   MonitoringTodayResponse,
@@ -283,8 +283,12 @@ test('filtered summary reconciles with every roster page and history keeps deact
   });
   const detailResponse = await request.get(`/api/v1/attendances/${recordId}`);
   expect(detailResponse.status()).toBe(200);
-  const detail = (await detailResponse.json()) as AttendanceRecord;
-  expect(detail).toEqual(history.data[0]);
+  const detail = (await detailResponse.json()) as AttendanceDetail;
+  expect(detail).toEqual({
+    ...history.data[0],
+    checkInLocation: null,
+    checkOutLocation: null,
+  });
   expect(
     (
       (await (

@@ -12,6 +12,7 @@ export const logging: Params = {
       'req.headers.cookie',
       'req.headers["x-csrf-token"]',
       'req.headers.authorization',
+      'req.headers["x-attendance-location"]',
       'req.headers["x-internal-token"]',
       'res.headers["set-cookie"]',
       'req.body',

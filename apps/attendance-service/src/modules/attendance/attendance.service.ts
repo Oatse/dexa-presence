@@ -10,6 +10,7 @@ import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma.service';
 import { LocalPhotoStore } from '../storage/local-photo.store';
 import { durationSeconds, Session, status, workDate } from './attendance.rules';
+import { parseLocation, type AttendanceLocation } from './location';
 import { normalizePhoto } from './photo';
 
 export const CLOCK = Symbol('CLOCK');
@@ -37,12 +38,24 @@ export class AttendanceService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  checkIn(employeeId: string, key: string, photo: Buffer, now = this.clock()) {
-    return this.submit('CHECK_IN', employeeId, key, photo, now);
+  checkIn(
+    employeeId: string,
+    key: string,
+    photo: Buffer,
+    now = this.clock(),
+    location: AttendanceLocation | null = null,
+  ) {
+    return this.submit('CHECK_IN', employeeId, key, photo, now, location);
   }
 
-  checkOut(employeeId: string, key: string, photo: Buffer, now = this.clock()) {
-    return this.submit('CHECK_OUT', employeeId, key, photo, now);
+  checkOut(
+    employeeId: string,
+    key: string,
+    photo: Buffer,
+    now = this.clock(),
+    location: AttendanceLocation | null = null,
+  ) {
+    return this.submit('CHECK_OUT', employeeId, key, photo, now, location);
   }
 
   private async submit(
@@ -51,9 +64,18 @@ export class AttendanceService {
     idempotencyKey: string,
     photo: Buffer,
     now: Date,
+    location: AttendanceLocation | null,
   ) {
+    location = parseLocation(
+      location === null ? undefined : JSON.stringify(location),
+    );
+    // A separate prefix frames metadata while preserving the exact legacy no-location formula.
     const requestHash = createHash('sha256')
-      .update(`${type}:`)
+      .update(
+        location === null
+          ? `${type}:`
+          : `location:v1:${JSON.stringify(location)}\0${type}:`,
+      )
       .update(photo)
       .digest('hex');
     // Key first: a retry, even after midnight, must replay rather than re-evaluate eligibility.
@@ -106,6 +128,15 @@ export class AttendanceService {
             idempotencyKey,
             requestHash,
             fileHash,
+            ...(location === null
+              ? {}
+              : {
+                  ...location,
+                  deviceCapturedAt:
+                    location.deviceCapturedAt === null
+                      ? null
+                      : new Date(location.deviceCapturedAt),
+                }),
           },
         });
         return attendance;
@@ -131,8 +162,15 @@ export class AttendanceService {
           );
           throw error;
         }
-        if (committed?.storageKey === storageKey)
+        if (committed?.storageKey === storageKey) {
+          if (
+            committed.attendance.employeeId !== employeeId ||
+            committed.type !== type ||
+            committed.requestHash !== requestHash
+          )
+            throw new ConflictException({ code: 'IDEMPOTENCY_CONFLICT' });
           return receipt(committed.type, committed.attendance);
+        }
       }
       await this.photos.remove(storageKey).catch((cleanup: unknown) => {
         this.logger.error({ err: cleanup, storageKey }, 'Orphan photo left');

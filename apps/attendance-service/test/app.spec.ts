@@ -124,6 +124,7 @@ describe('attendance internal boundary', () => {
       .get('/health')
       .set('X-Internal-Token', secret)
       .set('Authorization', 'Bearer private-auth')
+      .set('X-Attendance-Location', 'private-location-coordinate')
       .set('Cookie', 'private-cookie')
       .send({ password: 'private-body' })
       .expect(200);
@@ -131,6 +132,7 @@ describe('attendance internal boundary', () => {
     for (const value of [
       secret,
       'private-auth',
+      'private-location-coordinate',
       'private-cookie',
       'private-body',
     ])
@@ -196,6 +198,34 @@ describe('attendance internal boundary', () => {
       expect(parsed.body).toMatchObject({
         code: action === 'check-in' ? 'UNSUPPORTED_IMAGE' : 'NOT_CHECKED_IN',
       });
+    },
+  );
+
+  it.each(['check-in', 'check-out'])(
+    'revalidates the location header before %s reaches policy or storage',
+    async (action) => {
+      const post = (location: string) =>
+        request(app.getHttpServer())
+          .post(`/internal/attendances/${action}`)
+          .set('X-Internal-Token', secret)
+          .set('Content-Type', 'image/jpeg')
+          .set('X-Actor-Employee-Id', randomUUID())
+          .set('Idempotency-Key', randomUUID())
+          .set('X-Attendance-Location', location)
+          .send(Buffer.from([0xff, 0xd8, 0xff]));
+      for (const location of [
+        'null',
+        '{"latitude":"1","longitude":0,"accuracyM":0}',
+        '{"latitude":1,"latitude":2,"longitude":0,"accuracyM":0}',
+        '{}'.padEnd(1025),
+      ]) {
+        const response = await post(location).expect(400);
+        expect(response.body).toMatchObject({ code: 'VALIDATION_FAILED' });
+        expect(response.text).not.toContain('latitude');
+      }
+      await post('{"latitude":0,"longitude":0,"accuracyM":0}').expect(
+        action === 'check-in' ? 415 : 409,
+      );
     },
   );
 

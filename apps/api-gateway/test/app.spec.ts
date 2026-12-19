@@ -152,6 +152,7 @@ describe('gateway HTTP boundary', () => {
       .set('X-Internal-Token', 'forged-secret')
       .set('Cookie', 'private-cookie')
       .set('Authorization', 'Bearer private-auth')
+      .set('X-Attendance-Location', 'private-location-coordinate')
       .expect(200);
     expect(response.body as object).toEqual({
       status: 'ok',
@@ -240,6 +241,7 @@ describe('gateway HTTP boundary', () => {
       .get('/api/v1/nope')
       .set('Cookie', 'private-cookie')
       .set('Authorization', 'Bearer private-auth')
+      .set('X-Attendance-Location', 'private-location-coordinate')
       .set('X-Internal-Token', 'forged-secret')
       .send({ password: 'private-body' })
       .expect(404);
@@ -260,6 +262,7 @@ describe('gateway HTTP boundary', () => {
     for (const value of [
       'private-cookie',
       'private-auth',
+      'private-location-coordinate',
       'forged-secret',
       'private-body',
     ])

@@ -106,9 +106,42 @@ export class RecordsService {
       throw invalid();
     const row = await this.prisma.attendance.findFirst({
       where: { id, ...(role === 'HR_ADMIN' ? {} : { employeeId: actor }) },
-      include,
+      include: {
+        evidences: {
+          where: { deletedAt: null },
+          select: {
+            type: true,
+            latitude: true,
+            longitude: true,
+            accuracyM: true,
+            altitudeM: true,
+            deviceCapturedAt: true,
+          },
+        },
+      },
     });
     if (!row) throw new NotFoundException({ code: 'NOT_FOUND' });
-    return record(row, workDate(this.clock()));
+    const location = (type: 'CHECK_IN' | 'CHECK_OUT') => {
+      const evidence = row.evidences.find((item) => item.type === type);
+      if (
+        !evidence ||
+        evidence.latitude === null ||
+        evidence.longitude === null ||
+        evidence.accuracyM === null
+      )
+        return null;
+      return {
+        latitude: evidence.latitude.toNumber(),
+        longitude: evidence.longitude.toNumber(),
+        accuracyM: evidence.accuracyM.toNumber(),
+        altitudeM: evidence.altitudeM?.toNumber() ?? null,
+        deviceCapturedAt: evidence.deviceCapturedAt?.toISOString() ?? null,
+      };
+    };
+    return {
+      ...record(row, workDate(this.clock())),
+      checkInLocation: location('CHECK_IN'),
+      checkOutLocation: location('CHECK_OUT'),
+    };
   }
 }
