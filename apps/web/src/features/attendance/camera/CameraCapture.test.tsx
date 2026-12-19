@@ -1,5 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '../../../lib/api';
@@ -14,6 +20,22 @@ let tracks: { stop: ReturnType<typeof vi.fn> }[];
 let getUserMedia: ReturnType<typeof vi.fn>;
 let drawImage: ReturnType<typeof vi.fn>;
 let blobs: number;
+let fixes: ((position: GeolocationPosition) => void)[];
+
+const fix = (latitude: number, longitude: number) =>
+  ({
+    coords: { latitude, longitude, accuracy: 12, altitude: 55 },
+    timestamp: Date.now(),
+  }) as GeolocationPosition;
+function allowLocation() {
+  Object.defineProperty(navigator, 'geolocation', {
+    value: {
+      getCurrentPosition: (success: (position: GeolocationPosition) => void) =>
+        fixes.push(success),
+    },
+    configurable: true,
+  });
+}
 
 function stream() {
   const track = { stop: vi.fn() };
@@ -24,6 +46,12 @@ function stream() {
 beforeEach(() => {
   tracks = [];
   blobs = 0;
+  fixes = [];
+  // Most journeys run without location, as when permission is denied.
+  Object.defineProperty(navigator, 'geolocation', {
+    value: undefined,
+    configurable: true,
+  });
   getUserMedia = vi.fn(() => Promise.resolve(stream()));
   drawImage = vi.fn();
   Object.defineProperty(window, 'isSecureContext', {
@@ -96,6 +124,7 @@ function sent(call: unknown[]) {
     path,
     key: new Headers(init.headers).get('Idempotency-Key'),
     photo,
+    location: (init.body as FormData).get('location'),
   };
 }
 
@@ -128,6 +157,75 @@ describe('CameraCapture', () => {
     expect(request.path).toBe('/api/v1/attendances/check-in');
     expect(request.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(await request.photo.text()).toBe('jpeg-2');
+    expect(request.location).toBeNull();
+  });
+
+  it('stamps the review and sends the location frozen at the shutter, unchanged on retry', async () => {
+    allowLocation();
+    queryClient.setQueryData(['me'], {
+      fullName: 'Synthetic Employee',
+      nik: 'EMP-000002',
+    });
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue(
+        new Response(JSON.stringify(receipt), { status: 201 }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    const { onClose } = mount();
+    expect(screen.getByRole('status').textContent).toBe('Mencari lokasi…');
+    act(() => fixes[0]!(fix(-6.255011, 106.799087)));
+    expect(screen.getByRole('status').textContent).toBe('Lokasi ±12 m');
+    await takePhoto();
+    const review = screen.getByRole('dialog', { name: 'Periksa foto' });
+    expect(review.textContent).toContain(
+      'ABSEN MASUK | Synthetic Employee (EMP-000002)',
+    );
+    expect(review.textContent).toContain(
+      'Lat -6.255011 Long 106.799087 ±12 m Alt 55 m',
+    );
+    expect(review.textContent).toContain('Pratinjau · waktu perangkat');
+    // A fix arriving after the shutter must not change what is sent.
+    act(() => fixes[0]!(fix(1, 1)));
+    await userEvent.click(screen.getByRole('button', { name: 'Kirim' }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Coba kirim lagi' }),
+    );
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const [first, second] = fetchMock.mock.calls.map(sent);
+    expect(JSON.parse(first!.location as string)).toMatchObject({
+      latitude: -6.255011,
+      longitude: 106.799087,
+      accuracyM: 12,
+      altitudeM: 55,
+    });
+    expect(second!.location).toBe(first!.location);
+    expect(second!.key).toBe(first!.key);
+  });
+
+  it('asks for a fresh location on retake and stamps a shot without one as unavailable', async () => {
+    allowLocation();
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify(receipt), { status: 201 })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const { onClose } = mount();
+    await takePhoto();
+    expect(
+      screen.getByRole('dialog', { name: 'Periksa foto' }).textContent,
+    ).toContain('Lokasi tidak tersedia');
+    await userEvent.click(screen.getByRole('button', { name: 'Ambil ulang' }));
+    expect(fixes).toHaveLength(2);
+    act(() => fixes[1]!(fix(-6.2, 106.8)));
+    // The first request answering late must not replace the retake's location.
+    act(() => fixes[0]!(fix(1, 1)));
+    await takePhoto();
+    await userEvent.click(screen.getByRole('button', { name: 'Kirim' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(
+      JSON.parse(sent(fetchMock.mock.calls[0]!).location as string),
+    ).toMatchObject({ latitude: -6.2, longitude: 106.8 });
   });
 
   it('keeps the same photo and key after a network failure and uses a new key after retake', async () => {

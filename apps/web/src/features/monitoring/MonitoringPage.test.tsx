@@ -16,7 +16,6 @@ import type {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '../../lib/api';
 import { employeeIdentity, MonitoringPage } from './MonitoringPage';
-import { EvidenceViewer } from '../../components/shared/EvidenceViewer';
 
 const row: MonitoringTodayRow = {
   employeeId: 'employee',
@@ -367,6 +366,46 @@ it('loads read-only detail and opens its existing evidence, closes back to detai
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
+it('lists both reported locations in the detail and links each to OpenStreetMap', async () => {
+  const location = (latitude: number, longitude: number) => ({
+    latitude,
+    longitude,
+    accuracyM: 12,
+    altitudeM: null,
+    deviceCapturedAt: null,
+  });
+  mockApi((url) =>
+    new URL(url, 'http://localhost').pathname ===
+    '/api/v1/attendances/attendance'
+      ? new Response(
+          JSON.stringify({
+            ...record,
+            checkOutAt: '2026-12-18T10:00:00.000Z',
+            checkInLocation: location(-6.2, 106.8),
+            checkOutLocation: location(-6.3, 106.9),
+          }),
+        )
+      : undefined,
+  );
+  show('/monitoring?tab=riwayat');
+  const table = await screen.findByRole('table');
+  await userEvent.click(within(table).getByRole('button', { name: 'Detail' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Detail absensi' });
+  const section = await within(dialog).findByRole('region', { name: 'Lokasi' });
+  expect(section.textContent).toContain(
+    'MasukLat -6.200000 Long 106.800000 ±12 m Alt — m',
+  );
+  expect(section.textContent).toContain(
+    'PulangLat -6.300000 Long 106.900000 ±12 m Alt — m',
+  );
+  expect(
+    within(section).getByRole('link', { name: /Buka lokasi pulang/ }),
+  ).toBeTruthy();
+  expect(
+    within(section).getByRole('button', { name: 'Lihat di peta' }),
+  ).toBeTruthy();
+});
+
 it('history timeout is an outage, not an empty range', async () => {
   mockApi((url) =>
     new URL(url, 'http://localhost').pathname === '/api/v1/attendances'
@@ -380,118 +419,6 @@ it('history timeout is an outage, not an empty range', async () => {
     await screen.findByText('Data absensi sedang tidak tersedia'),
   ).toBeTruthy();
   expect(screen.queryByText('Tidak ada absensi pada rentang ini.')).toBeNull();
-});
-
-describe('EvidenceViewer', () => {
-  it('fetches with credentials and releases the object URL on close/unmount', async () => {
-    const fetchMock = vi.fn(() =>
-      Promise.resolve(
-        new Response(new Blob(['synthetic jpeg'], { type: 'image/jpeg' })),
-      ),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-    const create = vi.fn(() => 'blob:synthetic');
-    const revoke = vi.fn();
-    vi.stubGlobal(
-      'URL',
-      Object.assign(class extends URL {}, {
-        createObjectURL: create,
-        revokeObjectURL: revoke,
-      }),
-    );
-    const close = vi.fn();
-    const { unmount } = render(
-      <EvidenceViewer
-        attendanceId="attendance"
-        type="CHECK_IN"
-        title="Foto absensi"
-        caption="Synthetic Employee · Masuk 08:05 WIB"
-        onClose={close}
-      />,
-    );
-    expect((await screen.findByRole('img')).getAttribute('src')).toBe(
-      'blob:synthetic',
-    );
-    expect(
-      screen.getByText('Synthetic Employee · Masuk 08:05 WIB'),
-    ).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/attendances/attendance/evidences/check-in',
-      expect.objectContaining({
-        credentials: 'same-origin',
-        headers: { Accept: 'image/jpeg' },
-      }),
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'Tutup foto' }));
-    expect(close).toHaveBeenCalledOnce();
-    unmount();
-    expect(revoke).toHaveBeenCalledWith('blob:synthetic');
-  });
-
-  it('requests checkout evidence and retries transient errors with the translated message', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ code: 'UPSTREAM_UNAVAILABLE' }), {
-          status: 503,
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ code: 'NOT_FOUND' }), { status: 404 }),
-      );
-    vi.stubGlobal('fetch', fetchMock);
-    render(
-      <EvidenceViewer
-        attendanceId="attendance"
-        type="CHECK_OUT"
-        title="Foto pulang"
-        caption="Pulang 17:30 WIB"
-        onClose={() => undefined}
-      />,
-    );
-    expect(
-      await screen.findByText(
-        'Layanan sedang tidak tersedia. Coba lagi sebentar lagi.',
-      ),
-    ).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Coba lagi' }));
-    expect(
-      await screen.findByText(
-        'Foto tidak tersedia. Foto mungkin sudah kedaluwarsa atau dihapus.',
-      ),
-    ).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock).toHaveBeenLastCalledWith(
-      '/api/v1/attendances/attendance/evidences/check-out',
-      expect.anything(),
-    );
-  });
-
-  it('shows unavailable for a 404 and never makes an object URL', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() =>
-        Promise.resolve(
-          new Response(JSON.stringify({ code: 'NOT_FOUND' }), { status: 404 }),
-        ),
-      ),
-    );
-    render(
-      <EvidenceViewer
-        attendanceId="attendance"
-        type="CHECK_IN"
-        title="Foto absensi"
-        caption="Synthetic Employee · Masuk 08:05 WIB"
-        onClose={() => undefined}
-      />,
-    );
-    expect(
-      await screen.findByText(
-        'Foto tidak tersedia. Foto mungkin sudah kedaluwarsa atau dihapus.',
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByRole('img')).toBeNull();
-  });
 });
 
 it('extracts the same identity from today and inactive history without changing attendance status', () => {

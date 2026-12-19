@@ -7,7 +7,7 @@
 | Planned path | Owns | Work steps |
 | --- | --- | --- |
 | `apps/web/src/{app,layouts}` | Providers, router and guards, AppShell with role navigation (built) | 2.3 |
-| `apps/web/src/components/{ui,shared}` | Primitives, form error, error state, password field (built); table and dialog next | 2.3, 4.4 |
+| `apps/web/src/components/{ui,shared}` | Primitives, form error, error state, password field, evidence viewer with attendance stamp, lazy Leaflet location map (built); table and dialog next | 2.3, 4.4 |
 | `apps/web/src/features/{auth,profile}`, `src/lib` | Login, forced change, profile, logout, API client and error copy (built) | 2.3 |
 | `apps/web/src/features/employees` | Data Karyawan: directory, filters, create/edit dialog, one-time credentials, deactivate/activate, password reset (built) | 4.1–4.2 |
 | `apps/web/src/features/attendance` | Beranda card, camera capture for both actions, Riwayat (built) | 3.2–3.4 |

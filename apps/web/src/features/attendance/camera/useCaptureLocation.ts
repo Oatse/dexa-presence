@@ -1,0 +1,71 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { AttendanceLocation } from '@dexa/contracts';
+
+type LocationStatus = 'locating' | 'ready' | 'unavailable';
+
+const MAX_AGE_MS = 30_000;
+
+/** One-shot device location for a capture. Optional: every failure just means "no location". */
+export function useCaptureLocation() {
+  // Bumped by request() and freeze() so late callbacks from an older request are ignored.
+  const attempt = useRef(0);
+  const fix = useRef<AttendanceLocation | null>(null);
+  const [status, setStatus] = useState<LocationStatus>('locating');
+  const [accuracyM, setAccuracyM] = useState<number>();
+
+  const request = useCallback(() => {
+    const current = ++attempt.current;
+    fix.current = null;
+    setStatus('locating');
+    if (!navigator.geolocation) {
+      setStatus('unavailable');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords, timestamp }) => {
+        if (current !== attempt.current) return;
+        // The API rejects accuracy past 1000 km; such a fix is useless anyway.
+        if (!(coords.accuracy <= 1_000_000)) {
+          setStatus('unavailable');
+          return;
+        }
+        const altitude = coords.altitude;
+        fix.current = {
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          accuracyM: coords.accuracy,
+          altitudeM:
+            altitude !== null && altitude >= -12_000 && altitude <= 100_000
+              ? altitude
+              : null,
+          deviceCapturedAt: new Date(timestamp).toISOString(),
+        };
+        setAccuracyM(coords.accuracy);
+        setStatus('ready');
+      },
+      () => {
+        if (current === attempt.current) setStatus('unavailable');
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 },
+    );
+  }, []);
+
+  /** Snapshot for a shot: the current fix if at most 30 s old, else null. Later callbacks are ignored. */
+  const freeze = useCallback(() => {
+    attempt.current++;
+    const location = fix.current;
+    return location &&
+      Date.now() - Date.parse(location.deviceCapturedAt!) <= MAX_AGE_MS
+      ? location
+      : null;
+  }, []);
+
+  useEffect(
+    () => () => {
+      attempt.current++;
+    },
+    [],
+  );
+
+  return { status, accuracyM, request, freeze };
+}

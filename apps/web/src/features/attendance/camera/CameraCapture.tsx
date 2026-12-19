@@ -1,15 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Camera, CameraOff, RotateCcw, Send, X } from 'lucide-react';
+import { Camera, CameraOff, MapPin, RotateCcw, Send, X } from 'lucide-react';
 import { toast } from 'sonner';
-import type { AttendanceReceipt } from '@dexa/contracts';
-import { api, ApiError } from '../../../lib/api';
+import type {
+  AttendanceLocation,
+  AttendanceReceipt,
+  AuthResponse,
+} from '@dexa/contracts';
+import { api, ApiError, meKey } from '../../../lib/api';
 import { errorMessage } from '../../../lib/errors';
 import { useModal } from '../../../lib/useModal';
 import { Button } from '../../../components/ui/button';
 import { FormError } from '../../../components/shared/FormError';
+import {
+  AttendanceStamp,
+  stampLines,
+} from '../../../components/shared/AttendanceStamp';
 import { wibTime } from '../wib';
 import { type CameraError, useCamera } from './useCamera';
+import { useCaptureLocation } from './useCaptureLocation';
 
 const guidance: Record<CameraError, string> = {
   permission:
@@ -21,7 +30,13 @@ const guidance: Record<CameraError, string> = {
   unknown: 'Kamera tidak dapat dibuka.',
 };
 
-type Shot = { blob: Blob; url: string; key: string };
+type Shot = {
+  blob: Blob;
+  url: string;
+  key: string;
+  location: AttendanceLocation | null;
+  takenAt: Date;
+};
 
 export function CameraCapture({
   action,
@@ -33,14 +48,18 @@ export function CameraCapture({
   const dialog = useRef<HTMLDialogElement>(null);
   const camera = useCamera();
   const { start } = camera;
+  const locator = useCaptureLocation();
+  const { request } = locator;
   const queryClient = useQueryClient();
+  const session = queryClient.getQueryData<AuthResponse | null>(meKey);
   // Lives only in memory; never written to browser storage.
   const [shot, setShot] = useState<Shot | null>(null);
   const [captureFailed, setCaptureFailed] = useState(false);
   const submit = useMutation({
-    mutationFn: ({ blob, key }: Shot) => {
+    mutationFn: ({ blob, key, location }: Shot) => {
       const body = new FormData();
       body.append('photo', blob, 'absen.jpg');
+      if (location) body.append('location', JSON.stringify(location));
       return api<AttendanceReceipt>(`/attendances/${action}`, {
         method: 'POST',
         body,
@@ -74,7 +93,8 @@ export function CameraCapture({
   useModal(dialog);
   useEffect(() => {
     void start();
-  }, [start]);
+    request();
+  }, [start, request]);
   useEffect(
     () => () => {
       if (shot) URL.revokeObjectURL(shot.url);
@@ -84,13 +104,18 @@ export function CameraCapture({
 
   async function capture() {
     setCaptureFailed(false);
+    // Frozen at the shutter: a location that arrives later never changes this shot.
+    const location = locator.freeze();
+    const takenAt = new Date();
     try {
       const blob = await camera.capture();
-      // One key per capture: retries resend these exact bytes, a retake starts a new submission.
+      // One key per capture: retries resend these exact bytes and location, a retake starts a new submission.
       setShot({
         blob,
         url: URL.createObjectURL(blob),
         key: crypto.randomUUID(),
+        location,
+        takenAt,
       });
     } catch {
       setCaptureFailed(true);
@@ -100,7 +125,16 @@ export function CameraCapture({
     submit.reset();
     setShot(null);
     void start();
+    request();
   }
+  const lines =
+    shot &&
+    stampLines({
+      type: action === 'check-in' ? 'CHECK_IN' : 'CHECK_OUT',
+      identity: session,
+      at: shot.takenAt,
+      location: shot.location,
+    });
 
   return (
     <dialog
@@ -142,12 +176,35 @@ export function CameraCapture({
             aria-label="Pratinjau kamera"
             className={`max-h-full w-full object-contain ${shot ? 'hidden' : ''}`}
           />
-          {shot && (
-            <img
-              src={shot.url}
-              alt="Foto yang akan dikirim"
-              className="max-h-full w-full object-contain"
-            />
+          {shot && lines ? (
+            <>
+              <img
+                src={shot.url}
+                alt="Foto yang akan dikirim"
+                className="max-h-full w-full object-contain"
+              />
+              <AttendanceStamp
+                lines={lines}
+                note="Pratinjau · waktu perangkat"
+              />
+              <p className="sr-only">
+                Pratinjau, waktu perangkat. {lines.join('. ')}
+              </p>
+            </>
+          ) : (
+            !camera.error && (
+              <p
+                role="status"
+                className="absolute top-3 left-3 flex items-center gap-1.5 rounded-full bg-zinc-950/70 px-2.5 py-1 text-xs font-medium text-white tabular-nums"
+              >
+                <MapPin size={13} aria-hidden="true" />
+                {locator.status === 'ready'
+                  ? `Lokasi ±${Math.round(locator.accuracyM!)} m`
+                  : locator.status === 'locating'
+                    ? 'Mencari lokasi…'
+                    : 'Lokasi tidak tersedia'}
+              </p>
+            )
           )}
         </div>
         {camera.error ? (
@@ -204,6 +261,10 @@ export function CameraCapture({
               <Camera size={18} aria-hidden="true" />
               Ambil foto
             </Button>
+            <p className="text-center text-xs text-muted">
+              Lokasi perangkat disertakan bila diizinkan; dapat dilihat Anda dan
+              HR.
+            </p>
           </div>
         )}
       </div>

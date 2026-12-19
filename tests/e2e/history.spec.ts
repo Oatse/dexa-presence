@@ -98,6 +98,6 @@ test('employee checks in with camera then views today and its protected photo in
     )
     .toBe(true);
   await expect(viewer.locator('figcaption')).toContainText(
-    /Masuk \d\d:\d\d WIB/,
+    /^ABSEN MASUK \| .+ \d\d\.\d\d\.\d\d WIB\./,
   );
 });

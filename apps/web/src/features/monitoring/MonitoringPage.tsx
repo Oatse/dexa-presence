@@ -495,7 +495,6 @@ export function MonitoringPage() {
           attendanceId={selected.row.attendanceId!}
           type={selected.type}
           title="Foto absensi"
-          caption={`${selected.row.fullName} · ${selected.type === 'CHECK_IN' ? 'Masuk' : 'Pulang'} ${wibTimeLabel(selected.type === 'CHECK_IN' ? selected.row.checkInAt : selected.row.checkOutAt)} · ${wibDate(new Date(selected.row.checkInAt!))}`}
           onClose={() => setSelected(undefined)}
         />
       )}

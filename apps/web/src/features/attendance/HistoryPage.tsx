@@ -222,7 +222,6 @@ export function HistoryPage() {
           attendanceId={selected.row.attendanceId}
           type={selected.type}
           title={selected.type === 'CHECK_IN' ? 'Foto masuk' : 'Foto pulang'}
-          caption={`${selected.type === 'CHECK_IN' ? 'Masuk' : 'Pulang'} ${wibTimeLabel(selected.type === 'CHECK_IN' ? selected.row.checkInAt : selected.row.checkOutAt)} · ${wibWorkDate(selected.row.workDate)}`}
           onClose={() => setSelected(undefined)}
         />
       )}

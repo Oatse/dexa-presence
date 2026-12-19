@@ -1,28 +1,43 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ImageOff, X } from 'lucide-react';
-import { ApiError, apiBlob } from '../../lib/api';
+import { ApiError, apiBlob, attendanceDetailQuery } from '../../lib/api';
 import { Button } from '../../components/ui/button';
 import { Skeleton } from '../../components/ui/skeleton';
 import { errorMessage } from '../../lib/errors';
 import { useModal } from '../../lib/useModal';
+import { AttendanceStamp, stampLines } from './AttendanceStamp';
+import { LocationMap } from './LocationMap';
 
 export function EvidenceViewer({
   attendanceId,
   type,
   title,
-  caption,
   onClose,
 }: {
   attendanceId: string;
   type: 'CHECK_IN' | 'CHECK_OUT';
   title: string;
-  caption: string;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [url, setUrl] = useState<string>();
   const [error, setError] = useState<unknown>();
   const [attempt, setAttempt] = useState(0);
+  // Metadata loads and fails apart from the photo, so a failed fetch never reads as "no location".
+  const detail = useQuery(attendanceDetailQuery(attendanceId));
+  const location =
+    detail.data?.[type === 'CHECK_IN' ? 'checkInLocation' : 'checkOutLocation'];
+  const at = detail.data?.[type === 'CHECK_IN' ? 'checkInAt' : 'checkOutAt'];
+  const lines =
+    detail.data && at
+      ? stampLines({
+          type,
+          identity: detail.data.employee,
+          at,
+          location: location ?? null,
+        })
+      : undefined;
   useModal(dialog);
   useEffect(() => {
     setUrl(undefined);
@@ -55,7 +70,7 @@ export function EvidenceViewer({
         event.stopPropagation();
         onClose();
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl bg-surface p-0 shadow-sm backdrop:bg-zinc-950/60"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-surface p-0 shadow-sm backdrop:bg-zinc-950/60"
     >
       <div className="flex items-center justify-between gap-4 border-b border-divider py-3 pr-3 pl-5">
         <h2 id="evidence-title" className="text-base font-semibold">
@@ -92,17 +107,52 @@ export function EvidenceViewer({
             )}
           </div>
         ) : url ? (
-          <img
-            src={url}
-            alt={title}
-            onError={() => setError(new Error('Image unavailable'))}
-            className="max-h-[65dvh] w-full rounded-xl bg-zinc-950 object-contain"
-          />
+          <div className="relative overflow-hidden rounded-xl bg-zinc-950">
+            <img
+              src={url}
+              alt={title}
+              onError={() => setError(new Error('Image unavailable'))}
+              className="max-h-[65dvh] w-full object-contain"
+            />
+            {lines && (
+              <AttendanceStamp
+                lines={lines}
+                note={location ? 'Lokasi dilaporkan perangkat' : undefined}
+              />
+            )}
+          </div>
         ) : (
           <Skeleton />
         )}
-        <figcaption className="mt-4 text-sm text-secondary tabular-nums">
-          {caption}
+        <figcaption className="mt-4 space-y-3 text-sm text-secondary">
+          {lines ? (
+            <>
+              <span className="sr-only">{lines.join('. ')}</span>
+              {location && (
+                <LocationMap
+                  points={[
+                    {
+                      label: type === 'CHECK_IN' ? 'Masuk' : 'Pulang',
+                      location,
+                    },
+                  ]}
+                />
+              )}
+            </>
+          ) : detail.isError ? (
+            <div role="alert" className="flex flex-wrap items-center gap-3">
+              <p>Keterangan absensi tidak dapat dimuat.</p>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void detail.refetch()}
+              >
+                Muat ulang keterangan
+              </Button>
+            </div>
+          ) : (
+            <p role="status">Memuat keterangan…</p>
+          )}
         </figcaption>
       </figure>
     </dialog>

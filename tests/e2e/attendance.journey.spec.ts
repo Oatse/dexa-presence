@@ -97,8 +97,12 @@ test('employee checks in and out from Beranda with a camera photo on mobile', as
           ),
         )
         .toBe(true);
+      // The stamp shows the server time with seconds, e.g. 08.05.12 WIB.
       await expect(viewer.locator('figcaption')).toContainText(
-        `Masuk ${employeeTime}`,
+        'ABSEN MASUK | Budi Santoso (EMP-000002)',
+      );
+      await expect(viewer.locator('figcaption')).toContainText(
+        `${employeeTime.slice(0, 5).replace(':', '.')}.`,
       );
       await viewer.getByRole('button', { name: 'Tutup foto' }).click();
       await expect(viewer).toHaveCount(0);

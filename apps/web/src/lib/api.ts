@@ -1,5 +1,5 @@
-import type { AuthResponse } from '@dexa/contracts';
-import { QueryClient } from '@tanstack/react-query';
+import type { AttendanceDetail, AuthResponse } from '@dexa/contracts';
+import { QueryClient, queryOptions } from '@tanstack/react-query';
 
 export const meKey = ['me'] as const;
 export const queryClient = new QueryClient({
@@ -69,6 +69,14 @@ export async function apiBlob(
   await checkResponse(response, path);
   return response.blob();
 }
+
+/** Shared by the photo viewer and HR detail, so opening one after the other reuses the fetch. */
+export const attendanceDetailQuery = (attendanceId: string) =>
+  queryOptions({
+    queryKey: ['attendance', 'detail', attendanceId],
+    queryFn: ({ signal }) =>
+      api<AttendanceDetail>(`/attendances/${attendanceId}`, { signal }),
+  });
 
 async function checkResponse(response: Response, path: string) {
   if (!response.ok) {
