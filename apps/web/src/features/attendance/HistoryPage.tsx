@@ -210,6 +210,8 @@ export function HistoryPage() {
             label="Halaman riwayat"
             page={page}
             totalPages={history.data.meta.totalPages}
+            total={history.data.meta.total}
+            limit={history.data.meta.limit}
             onPage={navigate}
           />
         </>

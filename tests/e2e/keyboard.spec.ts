@@ -177,6 +177,28 @@ test('main flows remain keyboard accessible and nested dialogs preserve focus', 
     await page.keyboard.press('Escape');
     await expect(detail).toHaveCount(0);
     await expect(detailButton).toBeFocused();
+    const directory = nav.getByRole('link', {
+      name: 'Data Karyawan',
+      exact: true,
+    });
+    await tabTo(page, directory, 'Shift+Tab');
+    await page.keyboard.press('Enter');
+    const pagination = page.getByRole('navigation', {
+      name: 'Halaman karyawan',
+    });
+    const secondPage = pagination.getByRole('button', {
+      name: 'Halaman 2',
+      exact: true,
+    });
+    await tabTo(page, secondPage);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/halaman=2/);
+    await expect(
+      pagination.getByRole('button', { name: 'Halaman 2', exact: true }),
+    ).toHaveAttribute('aria-current', 'page');
+    await expect(
+      pagination.getByRole('button', { name: 'Halaman 2', exact: true }),
+    ).toHaveCSS('background-color', 'rgb(24, 24, 27)');
   } finally {
     removeUxEmployee(email);
   }

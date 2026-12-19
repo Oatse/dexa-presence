@@ -7,6 +7,7 @@ import type {
 import { api } from '../../lib/api';
 import { ErrorState } from '../../components/shared/ErrorState';
 import { StatusBadge } from '../../components/shared/StatusBadge';
+import { Card } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
 import { attendanceDuration, wibWorkDate } from './wib';
 
@@ -20,7 +21,7 @@ function usePersonalHistory() {
   });
 }
 
-export function PersonalHistory() {
+export function PersonalHistory({ className = '' }: { className?: string }) {
   const history = usePersonalHistory();
   const rows = history.data?.data ?? [];
   const completed = rows.filter((row) => row.status === 'SELESAI');
@@ -31,16 +32,19 @@ export function PersonalHistory() {
     ? durations.reduce((sum, duration) => sum + duration, 0) / durations.length
     : null;
   return (
-    <section aria-labelledby="personal-history-title" className="mt-8">
-      <h2 id="personal-history-title" className="text-sm font-semibold">
-        30 hari terakhir
-      </h2>
+    <Card
+      aria-labelledby="personal-history-title"
+      className={`bento-cell lg:order-3 ${className}`}
+    >
+      <div className="bento-header">
+        <h2 id="personal-history-title">30 hari terakhir</h2>
+      </div>
       {history.isPending ? (
-        <div aria-label="Memuat riwayat pribadi" className="mt-4">
+        <div aria-label="Memuat riwayat pribadi" className="p-5 sm:p-6">
           <Skeleton />
         </div>
       ) : history.isError ? (
-        <div className="mt-4">
+        <div className="p-5 sm:p-6">
           <ErrorState
             attendance
             error={history.error}
@@ -48,7 +52,7 @@ export function PersonalHistory() {
           />
         </div>
       ) : (
-        <dl className="mt-4 grid grid-cols-3 divide-x divide-divider border-y border-divider py-4">
+        <dl className="grid flex-1 grid-cols-3 divide-x divide-border">
           {[
             ['Hari selesai', String(completed.length)],
             [
@@ -59,8 +63,10 @@ export function PersonalHistory() {
             ],
             ['Rata-rata durasi', attendanceDuration(average)],
           ].map(([label, value]) => (
-            <div key={label} className="px-3 first:pl-0 sm:px-5">
-              <dt className="text-xs text-secondary">{label}</dt>
+            <div key={label} className="min-w-0 px-3 py-6 sm:px-5">
+              <dt className="min-h-8 text-xs text-secondary sm:min-h-4">
+                {label}
+              </dt>
               <dd className="mt-2 text-lg font-semibold tabular-nums sm:text-xl">
                 {value}
               </dd>
@@ -68,7 +74,7 @@ export function PersonalHistory() {
           ))}
         </dl>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -76,11 +82,12 @@ export function RecentHistory() {
   const history = usePersonalHistory();
   const rows = history.data?.data ?? [];
   return (
-    <section aria-labelledby="recent-history-title">
-      <div className="flex min-h-11 items-center justify-between gap-3">
-        <h2 id="recent-history-title" className="text-sm font-semibold">
-          Riwayat terbaru
-        </h2>
+    <Card
+      aria-labelledby="recent-history-title"
+      className="bento-cell lg:order-2"
+    >
+      <div className="bento-header">
+        <h2 id="recent-history-title">Riwayat terbaru</h2>
         <Link
           className="inline-flex min-h-11 items-center text-sm text-secondary underline underline-offset-4 hover:text-text"
           to="/riwayat"
@@ -89,21 +96,23 @@ export function RecentHistory() {
         </Link>
       </div>
       {history.isPending ? (
-        <div aria-label="Memuat riwayat terbaru" className="mt-4">
+        <div aria-label="Memuat riwayat terbaru" className="p-5 sm:p-6">
           <Skeleton />
         </div>
       ) : history.isError ? (
-        <ErrorState
-          attendance
-          error={history.error}
-          retry={() => void history.refetch()}
-        />
+        <div className="p-5 sm:p-6">
+          <ErrorState
+            attendance
+            error={history.error}
+            retry={() => void history.refetch()}
+          />
+        </div>
       ) : rows.length ? (
         <ul className="divide-y divide-divider">
           {rows.slice(0, 5).map((row) => (
             <li
               key={row.attendanceId}
-              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3 sm:px-6"
             >
               <div className="min-w-0">
                 <p className="text-[13px] font-medium">
@@ -118,11 +127,11 @@ export function RecentHistory() {
           ))}
         </ul>
       ) : (
-        <p className="py-4 text-sm text-secondary">
+        <p className="p-5 text-sm text-secondary sm:p-6">
           Belum ada absensi dalam 30 hari terakhir.
         </p>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -134,14 +143,12 @@ export function OfficeToday() {
     refetchOnWindowFocus: 'always',
   });
   return (
-    <section
+    <Card
       aria-labelledby="office-today-title"
-      className="mt-8 border-t border-divider pt-6"
+      className="bento-cell lg:order-4"
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="office-today-title" className="text-sm font-semibold">
-          Hari ini di kantor
-        </h2>
+      <div className="bento-header">
+        <h2 id="office-today-title">Hari ini di kantor</h2>
         <Link
           to="/monitoring"
           className="inline-flex min-h-11 items-center text-sm text-secondary underline underline-offset-4 hover:text-text"
@@ -150,17 +157,19 @@ export function OfficeToday() {
         </Link>
       </div>
       {summary.isPending ? (
-        <div aria-label="Memuat ringkasan kantor" className="mt-4">
+        <div aria-label="Memuat ringkasan kantor" className="p-5 sm:p-6">
           <Skeleton />
         </div>
       ) : summary.isError ? (
-        <ErrorState
-          attendance
-          error={summary.error}
-          retry={() => void summary.refetch()}
-        />
+        <div className="p-5 sm:p-6">
+          <ErrorState
+            attendance
+            error={summary.error}
+            retry={() => void summary.refetch()}
+          />
+        </div>
       ) : (
-        <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4 lg:grid-cols-2">
+        <dl className="grid flex-1 grid-cols-2">
           {(
             [
               ['Total karyawan', 'total'],
@@ -169,7 +178,10 @@ export function OfficeToday() {
               ['Selesai', 'selesai'],
             ] as const
           ).map(([label, key]) => (
-            <div key={key} className="min-w-0">
+            <div
+              key={key}
+              className="min-w-0 border-border px-5 py-5 odd:border-r [&:nth-child(n+3)]:border-t sm:px-6"
+            >
               <dt className="text-xs text-secondary">{label}</dt>
               <dd className="mt-2 text-xl font-semibold tabular-nums">
                 {summary.data[key]}
@@ -178,6 +190,6 @@ export function OfficeToday() {
           ))}
         </dl>
       )}
-    </section>
+    </Card>
   );
 }

@@ -67,6 +67,28 @@
 }
 
 @layer components {
+  .bento-cell {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+  }
+  .bento-header {
+    display: flex;
+    min-height: 64px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid var(--color-border);
+    padding: 10px 20px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  @media (min-width: 640px) {
+    .bento-header {
+      padding-inline: 24px;
+    }
+  }
+
   /* Shared table grid; pages keep their own cell alignment. */
   .data-table {
     line-height: 16px;

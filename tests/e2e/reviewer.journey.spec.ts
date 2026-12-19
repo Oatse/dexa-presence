@@ -113,7 +113,13 @@ for (const viewport of [
       await expect(card.getByText('Belum Absen')).toBeVisible();
       await audit(user, 'beranda');
       for (const action of ['Absen Masuk', 'Absen Pulang']) {
-        await user.getByRole('button', { name: action }).click();
+        await expect(card.getByRole('button', { name: action })).toBeEnabled();
+        await expect(
+          card.getByRole('button', {
+            name: action === 'Absen Masuk' ? 'Absen Pulang' : 'Absen Masuk',
+          }),
+        ).toBeDisabled();
+        await card.getByRole('button', { name: action }).click();
         const camera = user.getByRole('dialog', { name: action });
         await expect(
           camera.getByRole('button', { name: 'Ambil foto' }),
@@ -131,6 +137,12 @@ for (const viewport of [
           ),
         ).toBeVisible();
       }
+      await expect(
+        card.getByRole('button', { name: 'Absen Masuk' }),
+      ).toBeDisabled();
+      await expect(
+        card.getByRole('button', { name: 'Absen Pulang' }),
+      ).toBeDisabled();
       await expect(card.getByText('Durasi', { exact: true })).toBeVisible();
       await expect(card.locator('dd').last()).toHaveText(/\d+ j \d+ m/);
       await audit(user, 'beranda-selesai');

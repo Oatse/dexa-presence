@@ -11,6 +11,7 @@ import { Label } from '../../components/ui/label';
 import { PasswordField } from '../../components/shared/PasswordField';
 import { Wordmark } from '../../components/shared/Wordmark';
 import { FormError } from '../../components/shared/FormError';
+import { ContourBackground } from './ContourBackground';
 import { Card } from '../../components/ui/card';
 
 const schema = z.object({
@@ -36,7 +37,8 @@ export function LoginPage() {
     }
   });
   return (
-    <main className="flex min-h-dvh items-center justify-center px-5 py-12">
+    <main className="relative isolate flex min-h-dvh items-center justify-center px-5 py-12">
+      <ContourBackground />
       <Card className="w-full max-w-sm p-6 sm:p-8">
         <Wordmark />
         <h1 className="mt-8">Selamat datang</h1>

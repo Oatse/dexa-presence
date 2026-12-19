@@ -34,6 +34,10 @@ test('employee checks in and out from Beranda with a camera photo on mobile', as
 
     const card = page.getByRole('region', { name: 'Absensi hari ini' });
     await expect(card.getByText('Belum Absen')).toBeVisible();
+    await expect(
+      card.getByRole('button', { name: 'Absen Pulang' }),
+    ).toBeDisabled();
+    await expect(card.getByText('Absen masuk dulu')).toBeVisible();
     await card.getByRole('button', { name: 'Absen Masuk' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Absen Masuk' });
@@ -56,9 +60,12 @@ test('employee checks in and out from Beranda with a camera photo on mobile', as
     ).toBeVisible();
     await expect(card.getByText('Sedang Bekerja')).toBeVisible();
     await expect(card.getByText(/^\d\d:\d\d WIB$/)).toBeVisible();
-    await expect(card.getByRole('button', { name: 'Absen Masuk' })).toHaveCount(
-      0,
-    );
+    await expect(
+      card.getByRole('button', { name: 'Absen Masuk' }),
+    ).toBeDisabled();
+    await expect(
+      card.getByRole('button', { name: 'Absen Pulang' }),
+    ).toBeEnabled();
     expect(photoCount()).toBe(1);
     const employeeTime = await card.getByText(/^\d\d:\d\d WIB$/).innerText();
     const hrContext = await browser.newContext({
@@ -119,7 +126,14 @@ test('employee checks in and out from Beranda with a camera photo on mobile', as
     await expect(
       card.getByText(employeeTime, { exact: true }).first(),
     ).toBeVisible();
-    await expect(card.getByRole('button', { name: /Absen/ })).toHaveCount(0);
+    await expect(card.getByRole('button', { name: /Absen/ })).toHaveCount(2);
+    await expect(
+      card.getByRole('button', { name: 'Absen Masuk' }),
+    ).toBeDisabled();
+    await expect(
+      card.getByRole('button', { name: 'Absen Pulang' }),
+    ).toBeDisabled();
+    await expect(card.getByText('Absensi hari ini selesai.')).toBeVisible();
     await expect(card.getByText(/^\d+ j \d+ m$/)).toBeVisible();
     expect(photoCount()).toBe(2);
   } finally {

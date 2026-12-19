@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Camera } from 'lucide-react';
+import { Camera, Check } from 'lucide-react';
 import type { AttendanceToday } from '@dexa/contracts';
 import { api } from '../../lib/api';
 import { useSession } from '../../app/session';
@@ -38,6 +38,8 @@ export function HomePage() {
       api<AttendanceToday>('/attendances/me/today', { signal }),
     refetchOnWindowFocus: 'always',
   });
+  const blocked =
+    today.isPending || today.isError || today.isFetching || capturing !== null;
   return (
     <div>
       <PageHeader
@@ -52,29 +54,24 @@ export function HomePage() {
           </p>
         }
       />
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <div>
-          {today.isPending ? (
-            <Card>
-              <Skeleton />
-            </Card>
-          ) : today.isError ? (
-            <ErrorState
-              error={today.error}
-              retry={() => void today.refetch()}
-            />
-          ) : (
-            <Card
-              aria-labelledby="today-title"
-              className="bg-subtle/50 p-5 sm:p-6"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <h2 id="today-title" className="text-base font-semibold">
-                  Absensi hari ini
-                </h2>
-                <StatusBadge status={today.data.status} />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+        <Card aria-labelledby="today-title" className="bento-cell lg:order-1">
+          <div className="bento-header">
+            <h2 id="today-title">Absensi hari ini</h2>
+            {today.data && <StatusBadge status={today.data.status} />}
+          </div>
+          <div className="flex flex-1 flex-col p-5 sm:p-6">
+            {today.isPending ? (
+              <div aria-label="Memuat absensi hari ini">
+                <Skeleton />
               </div>
-              <dl className="mt-5 flex divide-x divide-divider">
+            ) : today.isError ? (
+              <ErrorState
+                error={today.error}
+                retry={() => void today.refetch()}
+              />
+            ) : (
+              <dl className="flex divide-x divide-border">
                 {[
                   [
                     'Masuk',
@@ -102,38 +99,84 @@ export function HomePage() {
                     className="min-w-0 flex-1 px-3 py-2 first:pl-0 sm:px-4"
                   >
                     <dt className="text-xs text-secondary">{label}</dt>
-                    <dd className="mt-1 font-semibold whitespace-nowrap tabular-nums sm:text-lg">
+                    <dd className="mt-1 font-semibold tabular-nums sm:text-lg">
                       {value}
                     </dd>
                   </div>
                 ))}
               </dl>
-              {(today.data.status === 'BELUM_ABSEN' ||
-                today.data.status === 'SEDANG_BEKERJA') && (
+            )}
+            <div className="mt-auto pt-6">
+              <div className="grid grid-cols-2 gap-3">
                 <Button
-                  className="mt-5 w-full sm:w-auto"
-                  onClick={() =>
-                    setCapturing(
-                      today.data.status === 'BELUM_ABSEN'
-                        ? 'check-in'
-                        : 'check-out',
-                    )
+                  variant={
+                    today.data?.status === 'BELUM_ABSEN'
+                      ? 'primary'
+                      : 'secondary'
                   }
+                  className="px-2"
+                  disabled={blocked || today.data?.status !== 'BELUM_ABSEN'}
+                  aria-describedby={
+                    today.data?.checkInAt ? 'check-in-done' : undefined
+                  }
+                  onClick={() => setCapturing('check-in')}
                 >
-                  <Camera size={18} aria-hidden="true" />
-                  {today.data.status === 'BELUM_ABSEN'
-                    ? 'Absen Masuk'
-                    : 'Absen Pulang'}
+                  {today.data?.checkInAt ? (
+                    <Check size={18} aria-hidden="true" />
+                  ) : (
+                    <Camera size={18} aria-hidden="true" />
+                  )}
+                  Absen Masuk
                 </Button>
+                <Button
+                  variant={
+                    today.data?.status === 'SEDANG_BEKERJA'
+                      ? 'primary'
+                      : 'secondary'
+                  }
+                  className="px-2"
+                  disabled={blocked || today.data?.status !== 'SEDANG_BEKERJA'}
+                  aria-describedby={
+                    today.data?.status === 'BELUM_ABSEN'
+                      ? 'check-out-reason'
+                      : undefined
+                  }
+                  onClick={() => setCapturing('check-out')}
+                >
+                  {today.data?.checkOutAt ? (
+                    <Check size={18} aria-hidden="true" />
+                  ) : (
+                    <Camera size={18} aria-hidden="true" />
+                  )}
+                  Absen Pulang
+                </Button>
+              </div>
+              {today.data?.status === 'BELUM_ABSEN' && (
+                <p
+                  id="check-out-reason"
+                  className="mt-2 text-right text-xs text-secondary"
+                >
+                  Absen masuk dulu
+                </p>
               )}
-            </Card>
-          )}
-          <PersonalHistory />
-        </div>
-        <div>
-          <RecentHistory />
-          {session?.role === 'HR_ADMIN' && <OfficeToday />}
-        </div>
+              {today.data?.checkInAt && (
+                <p id="check-in-done" className="mt-2 text-xs text-secondary">
+                  Absen masuk sudah tercatat.
+                </p>
+              )}
+              {today.data?.status === 'SELESAI' && (
+                <p className="mt-2 text-sm text-secondary">
+                  Absensi hari ini selesai.
+                </p>
+              )}
+            </div>
+          </div>
+        </Card>
+        <PersonalHistory
+          className={session?.role === 'HR_ADMIN' ? '' : 'lg:col-span-2'}
+        />
+        <RecentHistory />
+        {session?.role === 'HR_ADMIN' && <OfficeToday />}
       </div>
       {capturing && (
         <CameraCapture action={capturing} onClose={() => setCapturing(null)} />

@@ -70,7 +70,7 @@ export function EmployeesPage() {
       const query = new URLSearchParams({
         status,
         page: String(page),
-        limit: '20',
+        limit: '10',
       });
       // The server rejects empty filters, so only send the ones in use.
       if (q) query.set('q', q);
@@ -414,6 +414,8 @@ export function EmployeesPage() {
             label="Halaman karyawan"
             page={page}
             totalPages={employees.data.meta.totalPages}
+            total={employees.data.meta.total}
+            limit={employees.data.meta.limit}
             onPage={(next) =>
               setParams((previous) => {
                 const updated = new URLSearchParams(previous);

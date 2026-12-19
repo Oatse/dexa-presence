@@ -476,6 +476,8 @@ export function MonitoringPage() {
             }
             page={page}
             totalPages={active.data?.meta.totalPages ?? 0}
+            total={active.data?.meta.total ?? 0}
+            limit={active.data?.meta.limit ?? 10}
             onPage={(next) => update({ halaman: String(next) })}
           />
         </>

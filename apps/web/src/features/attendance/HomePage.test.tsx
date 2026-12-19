@@ -50,10 +50,15 @@ function stubFetch(status: AttendanceStatus) {
 }
 
 describe('HomePage', () => {
-  it.each(['button', 'Escape'])(
-    'returns focus to Absen Masuk after closing the camera with %s',
-    async (method) => {
-      stubFetch('BELUM_ABSEN');
+  it.each([
+    ['BELUM_ABSEN', 'Absen Masuk', 'button'],
+    ['BELUM_ABSEN', 'Absen Masuk', 'Escape'],
+    ['SEDANG_BEKERJA', 'Absen Pulang', 'button'],
+    ['SEDANG_BEKERJA', 'Absen Pulang', 'Escape'],
+  ] as const)(
+    '%s returns focus to %s after closing the camera with %s',
+    async (status, action, method) => {
+      stubFetch(status);
       HTMLDialogElement.prototype.showModal = function () {
         this.open = true;
         this.querySelector('button')?.focus();
@@ -62,10 +67,16 @@ describe('HomePage', () => {
         this.open = false;
       };
       mount();
-      const opener = await screen.findByRole('button', { name: 'Absen Masuk' });
+      const opener = await screen.findByRole('button', { name: action });
       await userEvent.click(opener);
-      const dialog = screen.getByRole('dialog', { name: 'Absen Masuk' });
+      const dialog = screen.getByRole('dialog', { name: action });
       expect(dialog.contains(document.activeElement)).toBe(true);
+      expect(opener.hasAttribute('disabled')).toBe(true);
+      expect(
+        screen
+          .getByRole('button', { name: 'Absen Pulang' })
+          .hasAttribute('disabled'),
+      ).toBe(true);
       if (method === 'button')
         await userEvent.click(
           within(dialog).getByRole('button', { name: 'Tutup kamera' }),
@@ -89,12 +100,20 @@ describe('HomePage', () => {
       '/api/v1/attendances/me/today',
       expect.anything(),
     );
-    expect(screen.queryByRole('button', { name: 'Absen Masuk' }) !== null).toBe(
-      status === 'BELUM_ABSEN',
-    );
     expect(
-      screen.queryByRole('button', { name: 'Absen Pulang' }) !== null,
-    ).toBe(status === 'SEDANG_BEKERJA');
+      screen
+        .getByRole('button', { name: 'Absen Masuk' })
+        .hasAttribute('disabled'),
+    ).toBe(status !== 'BELUM_ABSEN');
+    expect(
+      screen
+        .getByRole('button', { name: 'Absen Pulang' })
+        .hasAttribute('disabled'),
+    ).toBe(status !== 'SEDANG_BEKERJA');
+    if (status === 'BELUM_ABSEN')
+      expect(screen.getByText('Absen masuk dulu')).toBeTruthy();
+    if (status === 'SELESAI')
+      expect(screen.getByText('Absensi hari ini selesai.')).toBeTruthy();
     if (status === 'SELESAI')
       expect(screen.getByText('17:35 WIB')).toBeTruthy();
     if (status !== 'BELUM_ABSEN')
@@ -115,6 +134,16 @@ describe('HomePage', () => {
     expect(
       await screen.findByRole('button', { name: 'Coba lagi' }),
     ).toBeTruthy();
+    expect(
+      screen
+        .getByRole('button', { name: 'Absen Masuk' })
+        .hasAttribute('disabled'),
+    ).toBe(true);
+    expect(
+      screen
+        .getByRole('button', { name: 'Absen Pulang' })
+        .hasAttribute('disabled'),
+    ).toBe(true);
   });
 });
 
@@ -278,6 +307,16 @@ it('shows skeletons while each dashboard block loads', () => {
     vi.fn(() => new Promise<Response>(() => undefined)),
   );
   mount(true);
+  expect(
+    screen
+      .getByRole('button', { name: 'Absen Masuk' })
+      .hasAttribute('disabled'),
+  ).toBe(true);
+  expect(
+    screen
+      .getByRole('button', { name: 'Absen Pulang' })
+      .hasAttribute('disabled'),
+  ).toBe(true);
   expect(screen.getByLabelText('Memuat riwayat pribadi')).toBeTruthy();
   expect(screen.getByLabelText('Memuat riwayat terbaru')).toBeTruthy();
   expect(screen.getByLabelText('Memuat ringkasan kantor')).toBeTruthy();

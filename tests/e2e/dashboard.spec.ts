@@ -125,10 +125,26 @@ for (const hr of [false, true]) {
     expect(Math.abs(recentBox.y - todayBox.y)).toBeLessThan(2);
     expect(personalBox.y).toBeGreaterThan(todayBox.y + todayBox.height);
     expect(recentBox.x + recentBox.width - todayBox.x).toBeGreaterThan(1000);
-    if (hr)
-      expect((await office.boundingBox())!.y).toBeGreaterThan(
-        recentBox.y + recentBox.height,
+    expect(Math.abs(todayBox.height - recentBox.height)).toBeLessThan(2);
+    for (const box of [personalBox, recentBox])
+      expect(todayBox.width * todayBox.height).toBeGreaterThanOrEqual(
+        box.width * box.height,
       );
+    if (hr) {
+      const officeBox = (await office.boundingBox())!;
+      expect(officeBox.y).toBeGreaterThan(recentBox.y + recentBox.height);
+      expect(Math.abs(officeBox.y - personalBox.y)).toBeLessThan(2);
+      expect(Math.abs(officeBox.height - personalBox.height)).toBeLessThan(2);
+      expect(todayBox.width * todayBox.height).toBeGreaterThanOrEqual(
+        officeBox.width * officeBox.height,
+      );
+    } else {
+      expect(
+        Math.abs(
+          personalBox.width - (recentBox.x + recentBox.width - todayBox.x),
+        ),
+      ).toBeLessThan(2);
+    }
     await audit(page, `dashboard-desktop-${hr ? 'hr' : 'employee'}`);
     await page.setViewportSize({ width: 390, height: 844 });
     const mobileToday = (await today.boundingBox())!;

@@ -49,7 +49,7 @@ function mockApi(
     if (path === '/api/v1/departments') return json([department]);
     return json({
       data: rows,
-      meta: { page: 1, limit: 20, total: rows.length, totalPages: 3 },
+      meta: { page: 1, limit: 10, total: rows.length, totalPages: 3 },
     });
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -124,7 +124,7 @@ it('renders the directory and sends URL filters, submitting search only on Enter
   ])
     expect(within(table).getByText(text)).toBeTruthy();
   expect(fetchMock).toHaveBeenCalledWith(
-    `/api/v1/employees?status=ALL&page=2&limit=20&q=Uji&departmentId=${department.id}`,
+    `/api/v1/employees?status=ALL&page=2&limit=10&q=Uji&departmentId=${department.id}`,
     expect.anything(),
   );
   const count = fetchMock.mock.calls.length;
@@ -134,7 +134,7 @@ it('renders the directory and sends URL filters, submitting search only on Enter
   await userEvent.type(screen.getByLabelText('Cari'), '{Enter}');
   await waitFor(() =>
     expect(fetchMock).toHaveBeenCalledWith(
-      `/api/v1/employees?status=ALL&page=1&limit=20&q=baru&departmentId=${department.id}`,
+      `/api/v1/employees?status=ALL&page=1&limit=10&q=baru&departmentId=${department.id}`,
       expect.anything(),
     ),
   );
@@ -145,7 +145,7 @@ it('renders the directory and sends URL filters, submitting search only on Enter
   await userEvent.selectOptions(screen.getByLabelText('Departemen'), '');
   await waitFor(() =>
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/employees?status=INACTIVE&page=1&limit=20&q=baru',
+      '/api/v1/employees?status=INACTIVE&page=1&limit=10&q=baru',
       expect.anything(),
     ),
   );
@@ -414,7 +414,7 @@ it('shows loading, retry and empty states with ACTIVE as the default', async () 
         ? json([department])
         : json({
             data: [],
-            meta: { page: 1, limit: 20, total: 0, totalPages: 0 },
+            meta: { page: 1, limit: 10, total: 0, totalPages: 0 },
           }),
     ),
   );
@@ -423,7 +423,7 @@ it('shows loading, retry and empty states with ACTIVE as the default', async () 
     await screen.findByText('Tidak ada karyawan yang cocok.'),
   ).toBeTruthy();
   expect(fetchMock).toHaveBeenCalledWith(
-    '/api/v1/employees?status=ACTIVE&page=1&limit=20',
+    '/api/v1/employees?status=ACTIVE&page=1&limit=10',
     expect.anything(),
   );
 });
