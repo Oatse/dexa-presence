@@ -357,15 +357,6 @@ describe('live work time', () => {
     expect(await within(card).findByText('3 j 12 m')).toBeTruthy();
     expect(within(card).getByText(/Sudah bekerja/)).toBeTruthy();
     await act(() => vi.advanceTimersByTimeAsync(60_000));
-    const chart = screen.getByRole('figure', { name: 'Durasi kerja harian' });
-    expect(
-      within(chart).getByTitle(
-        'Jumat, 18 Desember 2026: Sedang Bekerja · 3 j 13 m',
-      ),
-    ).toBeTruthy();
-    expect(within(chart).getByRole('list').textContent).toContain(
-      'Sedang Bekerja · 3 j 13 m',
-    );
     expect(within(card).getByText('3 j 13 m')).toBeTruthy();
   });
 
@@ -385,72 +376,6 @@ describe('live work time', () => {
       else expect(within(card).queryByText(/Sudah bekerja|^Total/)).toBeNull();
     },
   );
-});
-
-it('maps each day to worked hours, status marks and an accessible duration', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date('2026-12-18T04:17:00.000Z'));
-  const rows = (
-    [
-      ['2026-12-18', 'SEDANG_BEKERJA'],
-      ['2026-12-17', 'SELESAI'],
-      ['2026-12-15', 'BELUM_LENGKAP'],
-    ] as const
-  ).map(([workDate, status], i) => ({
-    ...today(status),
-    attendanceId: `synthetic-${i}`,
-    workDate,
-    evidence: [],
-  }));
-  const mock = stubFetch('BELUM_ABSEN');
-  mock.mockImplementation((url: string) =>
-    Promise.resolve(
-      new Response(
-        JSON.stringify(
-          url.endsWith('/today')
-            ? today('BELUM_ABSEN')
-            : { ...emptyHistory, data: rows },
-        ),
-      ),
-    ),
-  );
-  mount();
-  const chart = await screen.findByRole('figure', {
-    name: 'Durasi kerja harian',
-  });
-  const list = within(chart).getByRole('list', {
-    name: 'Durasi harian 30 hari terakhir',
-  });
-  const days = within(list).getAllByRole('listitem');
-  expect(days).toHaveLength(30);
-  expect(days[0]!.textContent).toBe(
-    'Kamis, 19 November 2026: Tidak ada catatan · Durasi —',
-  );
-  expect(days.at(-1)!.textContent).toBe(
-    'Jumat, 18 Desember 2026: Sedang Bekerja · 3 j 12 m',
-  );
-  expect(days.at(-2)!.textContent).toBe(
-    'Kamis, 17 Desember 2026: Selesai · 9 j 30 m',
-  );
-  expect(days.at(-3)!.textContent).toBe(
-    'Rabu, 16 Desember 2026: Tidak ada catatan · Durasi —',
-  );
-  expect(days.at(-4)!.textContent).toBe(
-    'Selasa, 15 Desember 2026: Belum Lengkap · Durasi —',
-  );
-  const bars = chart.querySelectorAll<HTMLElement>('[title] > span');
-  expect(bars).toHaveLength(30);
-  expect(bars[28]!.className).toContain('bg-neutral-800');
-  expect(bars[26]!.className).toContain('bg-warning');
-  expect(bars[26]!.style.height).toBe('6px');
-  expect(bars[29]!.className).toContain('bg-info');
-  expect(bars[0]!.className).toContain('bg-border-strong');
-  expect(bars[0]!.style.height).toBe('2px');
-  expect(bars[28]!.style.height).toBe('max(2px, 95%)');
-  expect(bars[29]!.style.height).toBe('max(2px, 32%)');
-  expect(within(chart).getByText('10 j')).toBeTruthy();
-  for (const [i, bar] of [...bars].entries())
-    expect(bar.parentElement!.title).toBe(days[i]!.textContent);
 });
 
 it('hides office proportions when there are no eligible employees', async () => {
@@ -479,45 +404,4 @@ it('hides office proportions when there are no eligible employees', async () => 
   expect(await within(office).findAllByText('0')).toHaveLength(4);
   expect(within(office).queryByRole('list')).toBeNull();
   expect(office.querySelector('[style]')).toBeNull();
-});
-
-it('scales long completed days to the axis maximum', async () => {
-  const mock = stubFetch('BELUM_ABSEN');
-  mock.mockImplementation((url: string) =>
-    Promise.resolve(
-      new Response(
-        JSON.stringify(
-          url.endsWith('/today')
-            ? today('BELUM_ABSEN')
-            : {
-                ...emptyHistory,
-                range: { from: '2026-12-17', to: '2026-12-18' },
-                data: [
-                  {
-                    ...today('SELESAI'),
-                    workDate: '2026-12-17',
-                    durationSeconds: 16 * 3600,
-                    attendanceId: 'long',
-                    evidence: [],
-                  },
-                  {
-                    ...today('SELESAI'),
-                    durationSeconds: 8 * 3600,
-                    attendanceId: 'reference',
-                    evidence: [],
-                  },
-                ],
-              },
-        ),
-      ),
-    ),
-  );
-  mount();
-  const chart = await screen.findByRole('figure', {
-    name: 'Durasi kerja harian',
-  });
-  const marks = chart.querySelectorAll<HTMLElement>('[title] > span');
-  expect(marks[0]!.style.height).toBe('max(2px, 100%)');
-  expect(marks[1]!.style.height).toBe('max(2px, 50%)');
-  expect(within(chart).getByText('16 j')).toBeTruthy();
 });

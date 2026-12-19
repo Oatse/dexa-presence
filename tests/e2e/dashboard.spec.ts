@@ -120,48 +120,36 @@ for (const hr of [false, true]) {
     const todayBox = (await today.boundingBox())!;
     const personalBox = (await personal.boundingBox())!;
     const recentBox = (await recent.boundingBox())!;
-    // Today leads the first row; the duration chart sits alongside it.
-    expect(personalBox.x).toBeGreaterThan(todayBox.x + todayBox.width);
-    expect(todayBox.width).toBeGreaterThan(personalBox.width);
-    expect(Math.abs(personalBox.y - todayBox.y)).toBeLessThan(2);
-    expect(recentBox.x).toBe(todayBox.x);
-    expect(recentBox.y).toBeGreaterThanOrEqual(
-      Math.max(
-        todayBox.y + todayBox.height,
-        personalBox.y + personalBox.height,
-      ) + 15,
-    );
-    expect(personalBox.x + personalBox.width - todayBox.x).toBeGreaterThan(
-      1000,
-    );
-    // Actions follow the check-in times directly, rather than pinning to an empty cell.
-    const timesBox = (await today.locator('dl').boundingBox())!;
-    const actionBox = (await today
-      .getByRole('button', { name: 'Absen Masuk' })
-      .boundingBox())!;
-    expect(actionBox.y - timesBox.y - timesBox.height).toBeCloseTo(24, 0);
+    // Two rows of equal-height pairs: today beside recent records, then the
+    // 30-day totals beside the office summary (or across the row for employees).
+    expect(recentBox.x).toBeGreaterThan(todayBox.x + todayBox.width);
+    expect(Math.abs(recentBox.y - todayBox.y)).toBeLessThan(2);
+    expect(Math.abs(recentBox.height - todayBox.height)).toBeLessThan(2);
+    expect(personalBox.x).toBe(todayBox.x);
+    expect(personalBox.y).toBeGreaterThan(todayBox.y + todayBox.height);
     if (hr) {
       const officeBox = (await office.boundingBox())!;
-      expect(officeBox.x).toBe(personalBox.x);
-      expect(Math.abs(officeBox.y - recentBox.y)).toBeLessThan(2);
-      // The summary keeps its natural height instead of stretching beside five records.
-      expect(officeBox.height).toBeLessThan(recentBox.height);
-    }
+      expect(officeBox.x).toBe(recentBox.x);
+      expect(Math.abs(officeBox.y - personalBox.y)).toBeLessThan(2);
+      expect(Math.abs(officeBox.height - personalBox.height)).toBeLessThan(2);
+    } else
+      expect(personalBox.x + personalBox.width).toBeCloseTo(
+        recentBox.x + recentBox.width,
+        0,
+      );
     await audit(page, `dashboard-desktop-${hr ? 'hr' : 'employee'}`);
     await page.setViewportSize({ width: 390, height: 844 });
     const mobileToday = (await today.boundingBox())!;
     const mobilePersonal = (await personal.boundingBox())!;
     const mobileRecent = (await recent.boundingBox())!;
+    expect(mobileRecent.y).toBeGreaterThan(mobileToday.y + mobileToday.height);
     expect(mobilePersonal.y).toBeGreaterThan(
-      mobileToday.y + mobileToday.height,
-    );
-    expect(mobileRecent.y).toBeGreaterThan(
-      mobilePersonal.y + mobilePersonal.height,
+      mobileRecent.y + mobileRecent.height,
     );
     expect(mobileRecent.x).toBe(mobileToday.x);
     if (hr)
       expect((await office.boundingBox())!.y).toBeGreaterThan(
-        mobileRecent.y + mobileRecent.height,
+        mobilePersonal.y + mobilePersonal.height,
       );
     await audit(page, `dashboard-${hr ? 'hr' : 'employee'}`);
     await expect(

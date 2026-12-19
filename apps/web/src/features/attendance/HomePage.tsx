@@ -58,7 +58,7 @@ export function HomePage() {
   return (
     <div>
       <PageHeader title="Beranda" subtitle={wibDate(now)} />
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card aria-labelledby="today-title" className="bento-cell">
           <div className="bento-header">
             <h2 id="today-title">Absensi hari ini</h2>
@@ -177,17 +177,14 @@ export function HomePage() {
             </div>
           </div>
         </Card>
-        <PersonalHistory now={now} />
+        <RecentHistory />
         {session?.role === 'HR_ADMIN' ? (
           <>
-            <RecentHistory />
+            <PersonalHistory />
             <OfficeToday />
           </>
         ) : (
-          // Without the HR card the list would leave the right column empty.
-          <div className="lg:col-span-2">
-            <RecentHistory />
-          </div>
+          <PersonalHistory className="lg:col-span-2" />
         )}
       </div>
       {capturing && (
