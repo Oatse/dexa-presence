@@ -1,4 +1,8 @@
-import { MONITORING_EMPLOYEE_IDS } from '../../workforce-service/prisma/fixture-ids';
+import {
+  EMPLOYEE_ID,
+  HR_EMPLOYEE_ID,
+  MONITORING_EMPLOYEE_IDS,
+} from '../../workforce-service/prisma/fixture-ids';
 
 jest.mock('../src/common/config', () => ({ requireEnv: () => 'synthetic' }));
 jest.mock('@prisma/adapter-mariadb', () => ({ PrismaMariaDb: jest.fn() }));
@@ -7,7 +11,7 @@ jest.mock('../src/generated/prisma/client', () => ({
 }));
 import { PrismaClient } from '../src/generated/prisma/client';
 
-it('seeds inactive attendance only before deactivation', async () => {
+it('seeds past demo history create-only and respects inactive dates', async () => {
   jest.useFakeTimers().setSystemTime(new Date('2027-01-20T18:00:00Z'));
   const upsert = jest
     .fn<
@@ -16,6 +20,7 @@ it('seeds inactive attendance only before deactivation', async () => {
         {
           create: {
             employeeId: string;
+            workDate: Date;
             checkInAt: Date;
             checkOutAt: Date | null;
           };
@@ -43,6 +48,23 @@ it('seeds inactive attendance only before deactivation', async () => {
     await done;
     const rows = upsert.mock.calls.map(([args]) => args.create);
     expect(rows.length).toBeGreaterThan(0);
+    for (const employeeId of [HR_EMPLOYEE_ID, EMPLOYEE_ID]) {
+      const history = rows.filter((row) => row.employeeId === employeeId);
+      expect(history).toHaveLength(24);
+      expect(history.some((row) => row.checkOutAt === null)).toBe(true);
+      expect(history.some((row) => row.checkOutAt !== null)).toBe(true);
+      // Login accounts stay active: the inactive-fixture cutoff must not apply.
+      expect(
+        history.some((row) => row.workDate >= new Date('2027-01-06')),
+      ).toBe(true);
+    }
+    for (const row of rows) {
+      expect(row.workDate.getTime()).toBeGreaterThanOrEqual(
+        Date.parse('2026-12-22'),
+      );
+      expect(row.workDate.getTime()).toBeLessThan(Date.parse('2027-01-21'));
+      expect(row).not.toHaveProperty('evidences');
+    }
     for (const employeeId of MONITORING_EMPLOYEE_IDS.slice(24)) {
       const history = rows.filter((row) => row.employeeId === employeeId);
       expect(history.length).toBeGreaterThan(0);
@@ -58,7 +80,12 @@ it('seeds inactive attendance only before deactivation', async () => {
     }
     expect(
       rows.some(
-        (row) => !MONITORING_EMPLOYEE_IDS.slice(1).includes(row.employeeId),
+        (row) =>
+          ![
+            ...MONITORING_EMPLOYEE_IDS.slice(1),
+            HR_EMPLOYEE_ID,
+            EMPLOYEE_ID,
+          ].includes(row.employeeId),
       ),
     ).toBe(false);
     expect(

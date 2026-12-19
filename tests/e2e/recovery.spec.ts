@@ -167,13 +167,16 @@ test('retry recovers when the browser goes offline before protected navigation',
     });
     await expect(error.first()).toBeVisible();
     await context.setOffline(false);
-    const count = await error.count();
-    for (let remaining = count; remaining > 0; remaining--) {
+    for (
+      let remaining = await error.count();
+      remaining > 0;
+      remaining = await error.count()
+    ) {
       await error
         .first()
         .getByRole('button', { name: 'Coba lagi', exact: true })
         .click();
-      await expect(error).toHaveCount(remaining - 1);
+      await expect.poll(() => error.count()).toBeLessThan(remaining);
     }
     for (const name of ['Muat ulang ringkasan', 'Muat ulang departemen']) {
       const retry = page.getByRole('button', { name, exact: true });

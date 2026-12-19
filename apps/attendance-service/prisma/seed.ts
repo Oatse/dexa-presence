@@ -3,6 +3,8 @@ import { requireEnv } from '../src/common/config';
 import { PrismaClient } from '../src/generated/prisma/client';
 import { workDate } from '../src/modules/attendance/attendance.rules';
 import {
+  EMPLOYEE_ID,
+  HR_EMPLOYEE_ID,
   INACTIVE_DAYS_AGO,
   MONITORING_EMPLOYEE_IDS,
 } from '../../workforce-service/prisma/fixture-ids';
@@ -13,12 +15,22 @@ async function main() {
   });
   const today = Date.parse(workDate(new Date()));
   try {
-    for (const [index, employeeId] of MONITORING_EMPLOYEE_IDS.entries()) {
+    const employeeIds = [
+      ...MONITORING_EMPLOYEE_IDS,
+      HR_EMPLOYEE_ID,
+      EMPLOYEE_ID,
+    ];
+    for (const [index, employeeId] of employeeIds.entries()) {
       // The first-login fixture has never submitted attendance.
       if (index === 0) continue;
       for (let daysAgo = 1; daysAgo <= 30; daysAgo++) {
         // Inactive fixtures were deactivated at the start of that WIB date.
-        if (index >= 24 && daysAgo <= INACTIVE_DAYS_AGO) continue;
+        if (
+          index >= 24 &&
+          index < MONITORING_EMPLOYEE_IDS.length &&
+          daysAgo <= INACTIVE_DAYS_AGO
+        )
+          continue;
         if ((index + daysAgo) % 5 === 0) continue;
         const date = new Date(today - daysAgo * 86400000)
           .toISOString()

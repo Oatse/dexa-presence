@@ -149,7 +149,7 @@ it('summarizes the entire default range and lists only the five latest records',
   expect(await within(section).findByText('12')).toBeTruthy();
   expect(within(section).getByText('1')).toBeTruthy();
   expect(within(section).getByText('7 j 0 m')).toBeTruthy();
-  const list = within(section).getByRole('list');
+  const list = screen.getByRole('region', { name: 'Riwayat terbaru' });
   expect(within(list).getAllByRole('listitem')).toHaveLength(5);
   expect(within(list).getByText('Jumat, 18 Desember 2026')).toBeTruthy();
   expect(within(list).queryByText('Minggu, 13 Desember 2026')).toBeNull();
@@ -160,6 +160,9 @@ it('summarizes the entire default range and lists only the five latest records',
     '/api/v1/attendances/me?limit=100',
     expect.anything(),
   );
+  expect(
+    mock.mock.calls.filter(([url]) => url.includes('/attendances/me?')),
+  ).toHaveLength(1);
   expect(
     screen.queryByRole('region', { name: 'Hari ini di kantor' }),
   ).toBeNull();
@@ -195,6 +198,10 @@ it('keeps attendance usable when history fails and retries history independently
   );
   mount();
   const section = screen.getByRole('region', { name: '30 hari terakhir' });
+  const recent = screen.getByRole('region', { name: 'Riwayat terbaru' });
+  expect(
+    await within(recent).findByRole('button', { name: 'Coba lagi' }),
+  ).toBeTruthy();
   const retry = await within(section).findByRole('button', {
     name: 'Coba lagi',
   });
@@ -206,10 +213,11 @@ it('keeps attendance usable when history fails and retries history independently
   failed = false;
   await userEvent.click(retry);
   expect(
-    await within(section).findByText(
+    await within(recent).findByText(
       'Belum ada absensi dalam 30 hari terakhir.',
     ),
   ).toBeTruthy();
+  expect(within(section).getAllByText('0')).toHaveLength(2);
   expect(
     mock.mock.calls.filter(([url]) => url.endsWith('/today')),
   ).toHaveLength(1);
@@ -271,5 +279,6 @@ it('shows skeletons while each dashboard block loads', () => {
   );
   mount(true);
   expect(screen.getByLabelText('Memuat riwayat pribadi')).toBeTruthy();
+  expect(screen.getByLabelText('Memuat riwayat terbaru')).toBeTruthy();
   expect(screen.getByLabelText('Memuat ringkasan kantor')).toBeTruthy();
 });

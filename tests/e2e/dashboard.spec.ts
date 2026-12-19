@@ -1,28 +1,50 @@
+import { randomUUID } from 'node:crypto';
 import type {
   AttendanceHistoryResponse,
+  AttendanceToday,
   MonitoringSummary,
 } from '../../packages/contracts/src/index.js';
 import {
   test,
   expect,
   prepareSeed,
+  resetAttendance,
+  attendanceSql,
   restoreSeed,
   hrPassword,
   employeePassword,
 } from './support.js';
+import {
+  EMPLOYEE_ID,
+  HR_EMPLOYEE_ID,
+} from '../../apps/workforce-service/prisma/fixture-ids.js';
 import { signIn, audit, tabTo } from './ux-support.js';
 
-test.beforeEach(prepareSeed);
-test.afterEach(restoreSeed);
+test.beforeEach(() => {
+  prepareSeed();
+  resetAttendance();
+});
+test.afterEach(() => {
+  resetAttendance();
+  restoreSeed();
+});
 
 for (const hr of [false, true]) {
   test(`dashboard uses real personal history and ${hr ? 'HR' : 'employee'} access`, async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const employeeId = hr ? HR_EMPLOYEE_ID : EMPLOYEE_ID;
+    for (let daysAgo = 1; daysAgo <= 6; daysAgo++) {
+      const date = `DATE_SUB(DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+07:00')), INTERVAL ${daysAgo} DAY)`;
+      attendanceSql(
+        `INSERT INTO attendances (id, employee_id, work_date, check_in_at, check_out_at, created_at, updated_at) VALUES ('${randomUUID()}', '${employeeId}', ${date}, TIMESTAMP(${date}, '01:00:00'), ${daysAgo === 2 ? 'NULL' : `TIMESTAMP(${date}, '09:00:00')`}, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
+      );
+    }
     await page.goto('/beranda');
     await signIn(
       page,
-      hr ? 'hr@example.com' : 'demo-2@example.com',
+      hr ? 'hr@example.com' : 'budi@example.com',
       hr ? hrPassword : employeePassword,
     );
     await expect(
@@ -31,7 +53,14 @@ for (const hr of [false, true]) {
     const response = await page.request.get('/api/v1/attendances/me?limit=100');
     expect(response.status()).toBe(200);
     const history = (await response.json()) as AttendanceHistoryResponse;
-    if (!hr) expect(history.data.length).toBeGreaterThan(10);
+    expect(history.data).toHaveLength(6);
+    const todayResponse = await page.request.get(
+      '/api/v1/attendances/me/today',
+    );
+    expect(todayResponse.status()).toBe(200);
+    expect(((await todayResponse.json()) as AttendanceToday).status).toBe(
+      'BELUM_ABSEN',
+    );
     const personal = page.getByRole('region', { name: '30 hari terakhir' });
     const completed = history.data.filter((row) => row.status === 'SELESAI');
     const durations = completed.flatMap((row) =>
@@ -62,11 +91,12 @@ for (const hr of [false, true]) {
           .locator('dd'),
       ).toHaveText(value!);
     }
-    await expect(personal.getByRole('listitem')).toHaveCount(
+    const recent = page.getByRole('region', { name: 'Riwayat terbaru' });
+    await expect(recent.getByRole('listitem')).toHaveCount(
       Math.min(history.data.length, 5),
     );
     await expect(
-      personal.getByRole('link', { name: 'Lihat semua' }),
+      recent.getByRole('link', { name: 'Lihat semua' }),
     ).toHaveAttribute('href', '/riwayat');
     const office = page.getByRole('region', { name: 'Hari ini di kantor' });
     if (hr) {
@@ -85,7 +115,36 @@ for (const hr of [false, true]) {
         office.getByRole('link', { name: 'Monitoring' }),
       ).toHaveAttribute('href', '/monitoring');
     } else await expect(office).toHaveCount(0);
+    const today = page.getByRole('region', { name: 'Absensi hari ini' });
+    await expect(today.getByText('Belum Absen')).toBeVisible();
+    const todayBox = (await today.boundingBox())!;
+    const personalBox = (await personal.boundingBox())!;
+    const recentBox = (await recent.boundingBox())!;
+    expect(recentBox.x).toBeGreaterThan(todayBox.x + todayBox.width);
+    expect(todayBox.width).toBeGreaterThan(recentBox.width);
+    expect(Math.abs(recentBox.y - todayBox.y)).toBeLessThan(2);
+    expect(personalBox.y).toBeGreaterThan(todayBox.y + todayBox.height);
+    expect(recentBox.x + recentBox.width - todayBox.x).toBeGreaterThan(1000);
+    if (hr)
+      expect((await office.boundingBox())!.y).toBeGreaterThan(
+        recentBox.y + recentBox.height,
+      );
+    await audit(page, `dashboard-desktop-${hr ? 'hr' : 'employee'}`);
     await page.setViewportSize({ width: 390, height: 844 });
+    const mobileToday = (await today.boundingBox())!;
+    const mobilePersonal = (await personal.boundingBox())!;
+    const mobileRecent = (await recent.boundingBox())!;
+    expect(mobilePersonal.y).toBeGreaterThan(
+      mobileToday.y + mobileToday.height,
+    );
+    expect(mobileRecent.y).toBeGreaterThan(
+      mobilePersonal.y + mobilePersonal.height,
+    );
+    expect(mobileRecent.x).toBe(mobileToday.x);
+    if (hr)
+      expect((await office.boundingBox())!.y).toBeGreaterThan(
+        mobileRecent.y + mobileRecent.height,
+      );
     await audit(page, `dashboard-${hr ? 'hr' : 'employee'}`);
     await expect(
       page.getByRole('button', { name: 'Ciutkan sidebar' }),
