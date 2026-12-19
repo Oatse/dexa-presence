@@ -1,8 +1,8 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AttendanceStatus, AttendanceToday } from '@dexa/contracts';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { meKey, queryClient } from '../../lib/api';
 import { HomePage } from './HomePage';
@@ -95,7 +95,8 @@ describe('HomePage', () => {
   ] as const)('shows %s as %s', async (status, label) => {
     const fetchMock = stubFetch(status);
     mount();
-    expect(await screen.findByText(label)).toBeTruthy();
+    const card = screen.getByRole('region', { name: 'Absensi hari ini' });
+    expect(await within(card).findByText(label)).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/attendances/me/today',
       expect.anything(),
@@ -320,4 +321,87 @@ it('shows skeletons while each dashboard block loads', () => {
   expect(screen.getByLabelText('Memuat riwayat pribadi')).toBeTruthy();
   expect(screen.getByLabelText('Memuat riwayat terbaru')).toBeTruthy();
   expect(screen.getByLabelText('Memuat ringkasan kantor')).toBeTruthy();
+});
+
+describe('live work time', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('counts time since the server check-in and ticks every minute', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-12-18T04:17:30.000Z'));
+    stubFetch('SEDANG_BEKERJA');
+    mount();
+    const card = screen.getByRole('region', { name: 'Absensi hari ini' });
+    expect(await within(card).findByText('3 j 12 m')).toBeTruthy();
+    expect(within(card).getByText(/Sudah bekerja/)).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(within(card).getByText('3 j 13 m')).toBeTruthy();
+  });
+
+  it.each([
+    ['SELESAI', /^Total/],
+    ['BELUM_ABSEN', null],
+  ] as const)(
+    '%s sets the work-time line under the clock',
+    async (status, line) => {
+      stubFetch(status);
+      mount();
+      const card = screen.getByRole('region', { name: 'Absensi hari ini' });
+      await within(card).findByText(
+        status === 'SELESAI' ? 'Selesai' : 'Belum Absen',
+      );
+      if (line) expect(within(card).getByText(line)).toBeTruthy();
+      else expect(within(card).queryByText(/Sudah bekerja|^Total/)).toBeNull();
+    },
+  );
+});
+
+it('maps each day of the range onto the strip with an accessible name', async () => {
+  const rows = (
+    [
+      ['2026-12-18', 'SEDANG_BEKERJA'],
+      ['2026-12-17', 'SELESAI'],
+      ['2026-12-15', 'BELUM_LENGKAP'],
+    ] as const
+  ).map(([workDate, status], i) => ({
+    ...today(status),
+    attendanceId: `synthetic-${i}`,
+    workDate,
+    evidence: [],
+  }));
+  const mock = stubFetch('BELUM_ABSEN');
+  mock.mockImplementation((url: string) =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify(
+          url.endsWith('/today')
+            ? today('BELUM_ABSEN')
+            : { ...emptyHistory, data: rows },
+        ),
+      ),
+    ),
+  );
+  mount();
+  const strip = await screen.findByRole('list', {
+    name: 'Status harian 30 hari terakhir',
+  });
+  const days = within(strip).getAllByRole('listitem');
+  expect(days).toHaveLength(30);
+  expect(days[0]!.textContent).toBe(
+    'Kamis, 19 November 2026: Tidak ada catatan',
+  );
+  expect(days.at(-1)!.textContent).toBe(
+    'Jumat, 18 Desember 2026: Sedang Bekerja',
+  );
+  expect(days.at(-2)!.textContent).toBe('Kamis, 17 Desember 2026: Selesai');
+  expect(days.at(-3)!.textContent).toBe(
+    'Rabu, 16 Desember 2026: Tidak ada catatan',
+  );
+  expect(days.at(-4)!.textContent).toBe(
+    'Selasa, 15 Desember 2026: Belum Lengkap',
+  );
+  expect(days.at(-2)!.className).toContain('bg-success');
+  expect(days.at(-4)!.className).toContain('bg-warning');
+  expect(days.at(-1)!.className).toContain('bg-info');
+  expect(days[0]!.className).toContain('bg-neutral-soft');
 });

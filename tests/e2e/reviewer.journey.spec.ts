@@ -143,8 +143,7 @@ for (const viewport of [
       await expect(
         card.getByRole('button', { name: 'Absen Pulang' }),
       ).toBeDisabled();
-      await expect(card.getByText('Durasi', { exact: true })).toBeVisible();
-      await expect(card.locator('dd').last()).toHaveText(/\d+ j \d+ m/);
+      await expect(card.getByText(/^Total \d+ j \d+ m$/)).toBeVisible();
       await audit(user, 'beranda-selesai');
       await user.getByRole('link', { name: 'Riwayat', exact: true }).click();
       const personal = user

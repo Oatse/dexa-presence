@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Camera, Check } from 'lucide-react';
-import type { AttendanceToday } from '@dexa/contracts';
+import type { AttendanceStatus, AttendanceToday } from '@dexa/contracts';
 import { api } from '../../lib/api';
 import { useSession } from '../../app/session';
 import { PersonalHistory, RecentHistory, OfficeToday } from './HomeInsights';
@@ -26,6 +26,14 @@ function useMinuteClock() {
   return now;
 }
 
+// Hero surface follows today's status (`!` beats Card's white); text on each tint keeps at least 4.5:1.
+const heroTints: Record<AttendanceStatus, string> = {
+  BELUM_ABSEN: 'bg-neutral-soft!',
+  SEDANG_BEKERJA: 'bg-info-soft!',
+  SELESAI: 'bg-success-soft!',
+  BELUM_LENGKAP: 'bg-warning-soft!',
+};
+
 export function HomePage() {
   const now = useMinuteClock();
   const { data: session } = useSession();
@@ -40,27 +48,51 @@ export function HomePage() {
   });
   const blocked =
     today.isPending || today.isError || today.isFetching || capturing !== null;
+  const status = today.data?.status;
+  const worked =
+    status === 'SEDANG_BEKERJA' && today.data?.checkInAt
+      ? [
+          'Sudah bekerja',
+          attendanceDuration(
+            Math.max(
+              0,
+              (now.getTime() - Date.parse(today.data.checkInAt)) / 1000,
+            ),
+          ),
+        ]
+      : status === 'SELESAI'
+        ? ['Total', attendanceDuration(today.data?.durationSeconds ?? null)]
+        : null;
   return (
     <div>
-      <PageHeader
-        title="Beranda"
-        subtitle={wibDate(now)}
-        actions={
-          <p className="text-3xl font-semibold tracking-tight tabular-nums">
-            <time dateTime={now.toISOString()}>{wibTime(now)}</time>{' '}
-            <span className="text-sm font-medium tracking-normal text-secondary">
-              WIB
-            </span>
-          </p>
-        }
-      />
+      <PageHeader title="Beranda" subtitle={wibDate(now)} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <Card aria-labelledby="today-title" className="bento-cell lg:order-1">
-          <div className="bento-header">
+        <Card
+          aria-labelledby="today-title"
+          className={`bento-cell lg:order-1 ${status ? heroTints[status] : ''}`}
+        >
+          <div className="bento-header border-black/[0.06]">
             <h2 id="today-title">Absensi hari ini</h2>
             {today.data && <StatusBadge status={today.data.status} />}
           </div>
-          <div className="flex flex-1 flex-col p-5 sm:p-6">
+          <div className="flex flex-1 flex-col p-5 sm:px-6 sm:py-7">
+            <p className="flex items-baseline gap-2">
+              <time
+                dateTime={now.toISOString()}
+                className="text-6xl font-semibold tracking-tight tabular-nums"
+              >
+                {wibTime(now)}
+              </time>
+              <span className="text-sm font-medium text-secondary">WIB</span>
+            </p>
+            {worked && (
+              <p className="mt-1 text-sm text-secondary">
+                {worked[0]}{' '}
+                <span className="font-semibold text-text tabular-nums">
+                  {worked[1]}
+                </span>
+              </p>
+            )}
             {today.isPending ? (
               <div aria-label="Memuat absensi hari ini">
                 <Skeleton />
@@ -71,36 +103,20 @@ export function HomePage() {
                 retry={() => void today.refetch()}
               />
             ) : (
-              <dl className="flex divide-x divide-border">
-                {[
+              <dl className="mt-6 grid grid-cols-2 gap-3">
+                {(
                   [
-                    'Masuk',
-                    today.data.checkInAt
-                      ? `${wibTime(today.data.checkInAt)} WIB`
-                      : '—',
-                  ],
-                  [
-                    'Pulang',
-                    today.data.checkOutAt
-                      ? `${wibTime(today.data.checkOutAt)} WIB`
-                      : '—',
-                  ],
-                  ...(today.data.durationSeconds === null
-                    ? []
-                    : [
-                        [
-                          'Durasi',
-                          attendanceDuration(today.data.durationSeconds),
-                        ],
-                      ]),
-                ].map(([label, value]) => (
+                    ['Masuk', today.data.checkInAt],
+                    ['Pulang', today.data.checkOutAt],
+                  ] as const
+                ).map(([label, instant]) => (
                   <div
                     key={label}
-                    className="min-w-0 flex-1 px-3 py-2 first:pl-0 sm:px-4"
+                    className="min-w-0 rounded-xl border border-black/[0.06] bg-surface/80 px-4 py-3.5"
                   >
                     <dt className="text-xs text-secondary">{label}</dt>
                     <dd className="mt-1 font-semibold tabular-nums sm:text-lg">
-                      {value}
+                      {instant ? `${wibTime(instant)} WIB` : '—'}
                     </dd>
                   </div>
                 ))}

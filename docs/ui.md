@@ -22,14 +22,14 @@ Reserve red for primary actions, selected navigation and focus. Combine destruct
 | Surface | Interaction | Recovery |
 | --- | --- | --- |
 | Login | NIK or email, password, forced change when required | Generic failure, actionable throttling feedback |
-| Beranda | WIB clock, today's state, one primary action and recent history | Recheck state on return, retry fetch on failure |
+| Beranda | Status-tinted today card with WIB clock and live work time, check-in/check-out actions, 30-day stats and daily strip, recent history | Recheck state on return, retry fetch on failure |
 | Kamera | Live preview, capture, review, retake, confirm | Keep confirmed image on network failure |
 | Riwayat Absensi | Filtered personal records, time interval and protected evidence | Explain expired or unavailable photos |
 | Profil & Keamanan | View identity, change password, log out | Clear session-specific data on logout |
 | Data Karyawan | Search, filter, create, edit, deactivate, reset and reactivate | Explain conflicts and show issued credentials once |
 | Monitoring Absensi | Today and history tabs, full summary, employee detail and photo viewer | Distinguish unavailable data from empty results |
 
-Use the existing mobile bottom navigation on a full-bleed white surface. Desktop uses a grey sidebar (240px, collapsible to a 64px rail with local persistence), a bottom account popover with logout, and a white bordered panel inset 12px from the window. Filters sit in a slim toolbar; monitoring totals use a compact strip. Beranda shows real personal 30-day totals and five recent records; HR also sees today’s office summary. Each data block can load or fail independently of the attendance action. Maintain keyboard navigation, visible focus, reduced motion, explicit labels and usable small-screen layouts. Provide loading, empty, failure and retry states where relevant.
+Use the existing mobile bottom navigation on a full-bleed white surface. Desktop uses a grey sidebar (240px, collapsible to a 64px rail with local persistence), a bottom account popover with logout, and a white bordered panel inset 12px from the window. Filters sit in a slim toolbar; monitoring totals use a compact strip. Beranda shows real personal 30-day totals with lightly tinted stat tiles and a daily status strip (no record is shown as “Tidak ada catatan”, never as absence), and five recent records with a status accent; HR also sees today’s office summary with a proportion bar. Tints use the soft status palette; red stays on the primary action and focus. Each data block can load or fail independently of the attendance action. Maintain keyboard navigation, visible focus, reduced motion, explicit labels and usable small-screen layouts. Provide loading, empty, failure and retry states where relevant.
 
 ## Capture details
 

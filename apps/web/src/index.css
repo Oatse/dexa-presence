@@ -24,6 +24,11 @@
   --color-success-strong: #14653a;
   --color-warning-soft: #fdf3dc;
   --color-warning-strong: #8a4b06;
+  /* Mid tones for small graphic marks (strips, bars, accents), never for text. */
+  --color-neutral: #a1a1aa;
+  --color-info: #2b86c5;
+  --color-success: #2f9e5f;
+  --color-warning: #d69214;
 
   --font-sans:
     -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI', sans-serif;
