@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { CircleAlert, CircleCheck, Clock } from 'lucide-react';
 import type {
   AttendanceHistoryResponse,
   AttendanceStatus,
@@ -20,11 +19,11 @@ const statusMark: Record<AttendanceStatus, string> = {
   SELESAI: 'bg-success',
   BELUM_LENGKAP: 'bg-warning',
 };
-const stripLegend = [
-  ['Selesai', statusMark.SELESAI],
+const chartLegend = [
+  ['Selesai', 'bg-neutral-800'],
   ['Belum Lengkap', statusMark.BELUM_LENGKAP],
   ['Sedang Bekerja', statusMark.SEDANG_BEKERJA],
-  ['Tidak ada catatan', 'bg-neutral-soft ring-1 ring-inset ring-border-strong'],
+  ['Tidak ada catatan', 'bg-border-strong'],
 ] as const;
 const statusLabel: Record<AttendanceStatus, string> = {
   BELUM_ABSEN: 'Belum Absen',
@@ -65,7 +64,7 @@ function usePersonalHistory() {
   });
 }
 
-export function PersonalHistory({ className = '' }: { className?: string }) {
+export function PersonalHistory({ now }: { now: Date }) {
   const history = usePersonalHistory();
   const rows = history.data?.data ?? [];
   const completed = rows.filter((row) => row.status === 'SELESAI');
@@ -75,13 +74,23 @@ export function PersonalHistory({ className = '' }: { className?: string }) {
   const average = durations.length
     ? durations.reduce((sum, duration) => sum + duration, 0) / durations.length
     : null;
-  const byDate = new Map(rows.map((row) => [row.workDate, row.status]));
+  const byDate = new Map(rows.map((row) => [row.workDate, row]));
   const days = history.data ? rangeDays(history.data.range) : [];
+  const bars = days.map((day) => {
+    const row = byDate.get(day);
+    const seconds =
+      row?.status === 'SEDANG_BEKERJA'
+        ? Math.max(0, (now.getTime() - Date.parse(row.checkInAt)) / 1000)
+        : (row?.durationSeconds ?? null);
+    const name = `${wibWorkDate(day)}: ${row ? statusLabel[row.status] : 'Tidak ada catatan'} · ${seconds === null ? 'Durasi —' : attendanceDuration(seconds)}`;
+    return { day, row, seconds, name };
+  });
+  const maxHours = Math.max(
+    10,
+    ...bars.map((bar) => Math.ceil((bar.seconds ?? 0) / 3600)),
+  );
   return (
-    <Card
-      aria-labelledby="personal-history-title"
-      className={`bento-cell @container lg:order-3 ${className}`}
-    >
+    <Card aria-labelledby="personal-history-title" className="bento-cell">
       <div className="bento-header">
         <h2 id="personal-history-title">30 hari terakhir</h2>
       </div>
@@ -98,89 +107,92 @@ export function PersonalHistory({ className = '' }: { className?: string }) {
           />
         </div>
       ) : (
-        <div className="grid flex-1 content-start gap-6 p-5 sm:p-6 @3xl:grid-cols-2 @3xl:items-center">
-          <dl className="grid grid-cols-3 gap-2 sm:gap-3">
-            {(
+        <div className="space-y-6 p-5 sm:p-6">
+          <dl className="grid grid-cols-[1fr_1fr_1.2fr] divide-x divide-border">
+            {[
+              ['Hari selesai', String(completed.length)],
               [
-                [
-                  'Hari selesai',
-                  String(completed.length),
-                  CircleCheck,
-                  'bg-success-soft text-success-strong',
-                ],
-                [
-                  'Hari belum lengkap',
-                  String(
-                    rows.filter((row) => row.status === 'BELUM_LENGKAP').length,
-                  ),
-                  CircleAlert,
-                  'bg-warning-soft text-warning-strong',
-                ],
-                [
-                  'Rata-rata durasi',
-                  attendanceDuration(average),
-                  Clock,
-                  'bg-info-soft text-info-strong',
-                ],
-              ] as const
-            ).map(([label, value, Icon, tone]) => (
+                'Hari belum lengkap',
+                String(
+                  rows.filter((row) => row.status === 'BELUM_LENGKAP').length,
+                ),
+              ],
+              ['Rata-rata durasi', attendanceDuration(average)],
+            ].map(([label, value]) => (
               <div
                 key={label}
-                className={`flex min-w-0 flex-col rounded-xl p-3 sm:p-4 @3xl:py-3 ${tone}`}
+                className="flex min-w-0 flex-col gap-1 px-3 first:pl-0 last:pr-0 sm:px-4"
               >
-                <dt className="flex flex-col items-start gap-3 text-xs font-medium @3xl:flex-row @3xl:items-center @3xl:gap-2">
-                  <span className="grid size-8 place-items-center rounded-lg bg-surface shadow-xs">
-                    <Icon size={16} aria-hidden="true" />
-                  </span>
-                  {label}
-                </dt>
-                <dd className="mt-auto pt-1 text-lg font-semibold whitespace-nowrap text-text tabular-nums sm:text-xl">
+                <dt className="order-2 text-xs text-secondary">{label}</dt>
+                <dd className="text-xl leading-8 font-semibold tracking-tight whitespace-nowrap tabular-nums sm:text-2xl">
                   {value}
                 </dd>
               </div>
             ))}
           </dl>
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-secondary">Riwayat harian</p>
-            <ol
-              aria-label="Status harian 30 hari terakhir"
-              className="mt-2.5 grid grid-cols-[repeat(15,minmax(0,1fr))] gap-1 sm:grid-cols-[repeat(30,minmax(0,1fr))] sm:gap-[3px]"
-            >
-              {days.map((day) => {
-                const status = byDate.get(day);
-                const name = `${wibWorkDate(day)}: ${status ? statusLabel[status] : 'Tidak ada catatan'}`;
-                return (
-                  <li
-                    key={day}
-                    title={name}
-                    className={`aspect-square rounded-[4px] ${status ? statusMark[status] : stripLegend[3][1]}`}
-                  >
-                    <span className="sr-only">{name}</span>
-                  </li>
-                );
-              })}
+          <figure aria-label="Durasi kerja harian">
+            <figcaption className="mb-4 text-xs text-secondary">
+              Durasi kerja · jam per hari
+            </figcaption>
+            <div aria-hidden="true">
+              <div className="relative mr-8 h-32">
+                {/* Axis scale only: the app sets no daily target. */}
+                <div className="absolute inset-x-0 top-0 border-t border-border">
+                  <span className="absolute -top-2 -right-8 text-[11px] text-secondary">
+                    {maxHours} j
+                  </span>
+                </div>
+                <div className="absolute inset-x-0 bottom-0 border-t border-border">
+                  <span className="absolute -top-2 -right-8 text-[11px] text-secondary">
+                    0 j
+                  </span>
+                </div>
+                <div className="relative flex h-full items-end justify-between gap-1">
+                  {bars.map(({ day, row, seconds, name }) => (
+                    <div
+                      key={day}
+                      title={name}
+                      className="flex h-full min-w-0 flex-1 items-end justify-center"
+                    >
+                      <span
+                        className={`w-full max-w-2 rounded-t-[2px] ${!row ? 'bg-border-strong' : row.status === 'BELUM_LENGKAP' ? statusMark.BELUM_LENGKAP : row.status === 'SEDANG_BEKERJA' ? statusMark.SEDANG_BEKERJA : 'bg-neutral-800'}`}
+                        style={{
+                          height:
+                            row?.status === 'BELUM_LENGKAP'
+                              ? '6px'
+                              : seconds === null
+                                ? '2px'
+                                : `max(2px, ${(seconds / 3600 / maxHours) * 100}%)`,
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+              {days.length > 0 && (
+                <p className="mt-2 mr-8 flex justify-between text-[11px] text-secondary">
+                  <span>{shortDate.format(new Date(days[0]!))}</span>
+                  <span>{shortDate.format(new Date(days.at(-1)!))}</span>
+                </p>
+              )}
+            </div>
+            <ol aria-label="Durasi harian 30 hari terakhir" className="sr-only">
+              {bars.map(({ day, name }) => (
+                <li key={day}>{name}</li>
+              ))}
             </ol>
-            {days.length > 0 && (
-              <p
-                aria-hidden="true"
-                className="mt-2 flex justify-between text-[11px] text-muted"
-              >
-                <span>{shortDate.format(new Date(days[0]!))}</span>
-                <span>{shortDate.format(new Date(days.at(-1)!))}</span>
-              </p>
-            )}
             <ul
               aria-hidden="true"
-              className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-secondary"
+              className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-secondary"
             >
-              {stripLegend.map(([label, mark]) => (
+              {chartLegend.map(([label, mark]) => (
                 <li key={label} className="flex items-center gap-1.5">
-                  <span className={`size-2.5 rounded-[3px] ${mark}`} />
+                  <span className={`size-1.5 rounded-full ${mark}`} />
                   {label}
                 </li>
               ))}
             </ul>
-          </div>
+          </figure>
         </div>
       )}
     </Card>
@@ -191,10 +203,7 @@ export function RecentHistory() {
   const history = usePersonalHistory();
   const rows = history.data?.data ?? [];
   return (
-    <Card
-      aria-labelledby="recent-history-title"
-      className="bento-cell lg:order-2"
-    >
+    <Card aria-labelledby="recent-history-title" className="bento-cell">
       <div className="bento-header">
         <h2 id="recent-history-title">Riwayat terbaru</h2>
         <Link
@@ -223,10 +232,6 @@ export function RecentHistory() {
               key={row.attendanceId}
               className="flex items-center gap-3 px-5 py-2.5 sm:px-6"
             >
-              <span
-                aria-hidden="true"
-                className={`h-9 w-1 shrink-0 rounded-full ${statusMark[row.status]}`}
-              />
               <div className="min-w-0 flex-1">
                 <p className="text-[13px] font-medium">
                   {wibWorkDate(row.workDate)}
@@ -258,10 +263,7 @@ export function OfficeToday() {
     refetchOnWindowFocus: 'always',
   });
   return (
-    <Card
-      aria-labelledby="office-today-title"
-      className="bento-cell lg:order-4"
-    >
+    <Card aria-labelledby="office-today-title" className="bento-cell">
       <div className="bento-header">
         <h2 id="office-today-title">Hari ini di kantor</h2>
         <Link
@@ -285,18 +287,27 @@ export function OfficeToday() {
         </div>
       ) : (
         <div className="flex flex-1 flex-col gap-5 p-5 sm:p-6">
-          <dl className="grid grid-cols-2 gap-2 sm:gap-3">
+          <dl className="grid grid-cols-4 divide-x divide-border">
             {(
               [
-                ['Total karyawan', 'total', 'border border-border bg-subtle'],
-                ['Belum Absen', 'belumAbsen', 'bg-neutral-soft'],
-                ['Sedang Bekerja', 'sedangBekerja', 'bg-info-soft'],
-                ['Selesai', 'selesai', 'bg-success-soft'],
+                ['Total karyawan', 'total', 'bg-neutral-800'],
+                ['Belum Absen', 'belumAbsen', statusMark.BELUM_ABSEN],
+                ['Sedang Bekerja', 'sedangBekerja', statusMark.SEDANG_BEKERJA],
+                ['Selesai', 'selesai', statusMark.SELESAI],
               ] as const
             ).map(([label, key, tone]) => (
-              <div key={key} className={`min-w-0 rounded-xl px-4 py-3 ${tone}`}>
-                <dt className="text-xs text-secondary">{label}</dt>
-                <dd className="mt-1 text-xl font-semibold tabular-nums">
+              <div
+                key={key}
+                className="flex min-w-0 flex-col gap-2 px-2 first:pl-0 last:pr-0 sm:px-3"
+              >
+                <dt className="order-2 text-[11px] text-secondary">
+                  <span
+                    aria-hidden="true"
+                    className={`mr-1 inline-block size-1.5 rounded-full ${tone}`}
+                  />
+                  {label}
+                </dt>
+                <dd className="text-2xl font-semibold tabular-nums">
                   {summary.data[key]}
                 </dd>
               </div>

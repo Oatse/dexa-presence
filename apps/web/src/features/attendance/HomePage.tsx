@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Camera, Check } from 'lucide-react';
-import type { AttendanceStatus, AttendanceToday } from '@dexa/contracts';
+import type { AttendanceToday } from '@dexa/contracts';
 import { api } from '../../lib/api';
 import { useSession } from '../../app/session';
 import { PersonalHistory, RecentHistory, OfficeToday } from './HomeInsights';
@@ -25,14 +25,6 @@ function useMinuteClock() {
   }, [now]);
   return now;
 }
-
-// Hero surface follows today's status (`!` beats Card's white); text on each tint keeps at least 4.5:1.
-const heroTints: Record<AttendanceStatus, string> = {
-  BELUM_ABSEN: 'bg-neutral-soft!',
-  SEDANG_BEKERJA: 'bg-info-soft!',
-  SELESAI: 'bg-success-soft!',
-  BELUM_LENGKAP: 'bg-warning-soft!',
-};
 
 export function HomePage() {
   const now = useMinuteClock();
@@ -66,16 +58,13 @@ export function HomePage() {
   return (
     <div>
       <PageHeader title="Beranda" subtitle={wibDate(now)} />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <Card
-          aria-labelledby="today-title"
-          className={`bento-cell lg:order-1 ${status ? heroTints[status] : ''}`}
-        >
-          <div className="bento-header border-black/[0.06]">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <Card aria-labelledby="today-title" className="bento-cell">
+          <div className="bento-header">
             <h2 id="today-title">Absensi hari ini</h2>
             {today.data && <StatusBadge status={today.data.status} />}
           </div>
-          <div className="flex flex-1 flex-col p-5 sm:px-6 sm:py-7">
+          <div className="flex flex-col p-5 sm:p-6">
             <p className="flex items-baseline gap-2">
               <time
                 dateTime={now.toISOString()}
@@ -103,7 +92,7 @@ export function HomePage() {
                 retry={() => void today.refetch()}
               />
             ) : (
-              <dl className="mt-6 grid grid-cols-2 gap-3">
+              <dl className="mt-6 grid grid-cols-2 divide-x divide-border">
                 {(
                   [
                     ['Masuk', today.data.checkInAt],
@@ -112,7 +101,7 @@ export function HomePage() {
                 ).map(([label, instant]) => (
                   <div
                     key={label}
-                    className="min-w-0 rounded-xl border border-black/[0.06] bg-surface/80 px-4 py-3.5"
+                    className="min-w-0 px-4 first:pl-0 last:pr-0"
                   >
                     <dt className="text-xs text-secondary">{label}</dt>
                     <dd className="mt-1 font-semibold tabular-nums sm:text-lg">
@@ -122,7 +111,7 @@ export function HomePage() {
                 ))}
               </dl>
             )}
-            <div className="mt-auto pt-6">
+            <div className="mt-6">
               <div className="grid grid-cols-2 gap-3">
                 <Button
                   variant={
@@ -188,11 +177,18 @@ export function HomePage() {
             </div>
           </div>
         </Card>
-        <PersonalHistory
-          className={session?.role === 'HR_ADMIN' ? '' : 'lg:col-span-2'}
-        />
-        <RecentHistory />
-        {session?.role === 'HR_ADMIN' && <OfficeToday />}
+        <PersonalHistory now={now} />
+        {session?.role === 'HR_ADMIN' ? (
+          <>
+            <RecentHistory />
+            <OfficeToday />
+          </>
+        ) : (
+          // Without the HR card the list would leave the right column empty.
+          <div className="lg:col-span-2">
+            <RecentHistory />
+          </div>
+        )}
       </div>
       {capturing && (
         <CameraCapture action={capturing} onClose={() => setCapturing(null)} />
