@@ -72,6 +72,11 @@ it('reuses personal range validation and rejects malformed or oversized internal
     { limit: '101' },
     { status: 'BELUM_ABSEN' },
     { status: ['SELESAI'] },
+    { sort: 'name' },
+    { order: 'desc' },
+    { sort: 'checkOut', order: 'DESC' },
+    { sort: ['workDate', 'checkIn'] },
+    { sort: 'checkIn', order: ['asc', 'desc'] },
   ])
     await expect(service.list(query, {})).rejects.toBeInstanceOf(
       BadRequestException,

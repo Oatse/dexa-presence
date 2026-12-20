@@ -18,6 +18,36 @@ async function signIn(page: Page, identifier: string, password: string) {
   await page.getByRole('button', { name: 'Masuk', exact: true }).click();
 }
 
+test('HR sorts the directory by descending employee name through the URL', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 1440, height: 900 },
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto('/karyawan');
+    await signIn(page, 'hr@example.com', hrPassword);
+    const header = page.getByRole('columnheader', {
+      name: 'Karyawan',
+      exact: true,
+    });
+    await header.getByRole('button').click();
+    await expect(header).toHaveAttribute('aria-sort', 'ascending');
+    await header.getByRole('button').click();
+    await expect(header).toHaveAttribute('aria-sort', 'descending');
+    await expect(page).toHaveURL(/urut=name&arah=desc/);
+    const names = await page
+      .locator('table tbody th[scope="row"] span.font-medium')
+      .allTextContents();
+    expect(names.length).toBeGreaterThanOrEqual(2);
+    expect(names[0]!.localeCompare(names[1]!, 'id')).toBeGreaterThanOrEqual(0);
+  } finally {
+    await context.close();
+  }
+});
+
 test('HR provisions an employee, employee changes the temporary password, HR resets it once and deactivation revokes the session', async ({
   browser,
 }) => {

@@ -74,6 +74,12 @@ export class EmployeesController {
   }
 
   @Get('employees')
+  @ApiQuery({
+    name: 'sort',
+    required: false,
+    enum: ['name', 'nik', 'email', 'department', 'joinDate', 'status'],
+  })
+  @ApiQuery({ name: 'order', required: false, enum: ['asc', 'desc'] })
   @ApiQuery({ name: 'q', required: false, maxLength: 100 })
   @ApiQuery({ name: 'departmentId', required: false, format: 'uuid' })
   @ApiQuery({

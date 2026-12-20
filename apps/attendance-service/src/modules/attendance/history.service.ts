@@ -1,4 +1,5 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma.service';
 import { CLOCK, type Clock } from './attendance.service';
 import { durationSeconds, status, workDate } from './attendance.rules';
@@ -8,9 +9,33 @@ export type HistoryQuery = {
   limit?: unknown;
   from?: unknown;
   to?: unknown;
+  sort?: unknown;
+  order?: unknown;
 };
 const day = 86_400_000;
 const invalid = () => new BadRequestException({ code: 'VALIDATION_FAILED' });
+export function attendanceOrder(
+  query: HistoryQuery,
+): Prisma.AttendanceOrderByWithRelationInput[] | undefined {
+  const { sort, order = 'asc' } = query;
+  if (
+    (query.order !== undefined && sort === undefined) ||
+    (order !== 'asc' && order !== 'desc') ||
+    (sort !== undefined &&
+      sort !== 'workDate' &&
+      sort !== 'checkIn' &&
+      sort !== 'checkOut')
+  )
+    throw invalid();
+  if (sort === undefined) return undefined;
+  const key: Prisma.AttendanceOrderByWithRelationInput =
+    sort === 'workDate'
+      ? { workDate: order }
+      : sort === 'checkIn'
+        ? { checkInAt: order }
+        : { checkOutAt: { sort: order, nulls: 'last' } };
+  return [key, { id: 'asc' }];
+}
 function date(value: unknown): string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
     throw invalid();
@@ -53,6 +78,7 @@ export class HistoryService {
   ) {}
 
   async history(actor: string, query: HistoryQuery) {
+    const orderBy = attendanceOrder(query);
     const today = workDate(this.clock());
     const { from, to, page, limit } = historyRange(query, today);
     const where = {
@@ -63,7 +89,7 @@ export class HistoryService {
       this.prisma.attendance.count({ where }),
       this.prisma.attendance.findMany({
         where,
-        orderBy: [{ workDate: 'desc' }, { id: 'desc' }],
+        orderBy: orderBy ?? [{ workDate: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
         include: {

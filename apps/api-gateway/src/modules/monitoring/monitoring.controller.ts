@@ -124,20 +124,78 @@ export class MonitoringController {
     enum: ['BELUM_ABSEN', 'SEDANG_BEKERJA', 'SELESAI'],
   })
   @Get('today')
+  @ApiQuery({
+    name: 'sort',
+    required: false,
+    enum: [
+      'name',
+      'nik',
+      'department',
+      'status',
+      'checkIn',
+      'checkOut',
+      'duration',
+    ],
+  })
+  @ApiQuery({ name: 'order', required: false, enum: ['asc', 'desc'] })
   async today(
     @Req() req: AuthRequest,
     @Query() query: Record<string, unknown> = {},
   ): Promise<MonitoringTodayResponse> {
     const { values, page, limit } = reportingQuery(
       query,
-      ['q', 'departmentId', 'status', 'page', 'limit'],
+      ['q', 'departmentId', 'status', 'page', 'limit', 'sort', 'order'],
       ['BELUM_ABSEN', 'SEDANG_BEKERJA', 'SELESAI'],
+      [
+        'name',
+        'nik',
+        'department',
+        'status',
+        'checkIn',
+        'checkOut',
+        'duration',
+      ],
     );
     const roster = await this.roster(req, values);
     const data = roster.data.filter(
       (row) => !values.status || row.status === values.status,
     );
     const total = data.length;
+    if (values.sort) {
+      const statusOrder = ['BELUM_ABSEN', 'SEDANG_BEKERJA', 'SELESAI'];
+      const value = (row: MonitoringTodayRow) => {
+        switch (values.sort) {
+          case 'name':
+            return row.fullName;
+          case 'nik':
+            return row.nik;
+          case 'department':
+            return row.department;
+          case 'status':
+            return statusOrder.indexOf(row.status);
+          case 'checkIn':
+            return row.checkInAt === null ? null : Date.parse(row.checkInAt);
+          case 'checkOut':
+            return row.checkOutAt === null ? null : Date.parse(row.checkOutAt);
+          default:
+            return row.durationSeconds;
+        }
+      };
+      data.sort((a, b) => {
+        const left = value(a),
+          right = value(b);
+        if (left === null && right !== null) return 1;
+        if (left !== null && right === null) return -1;
+        const comparison =
+          typeof left === 'string' && typeof right === 'string'
+            ? left.localeCompare(right, 'id')
+            : Number(left) - Number(right);
+        return (
+          comparison * (values.order === 'desc' ? -1 : 1) ||
+          a.nik.localeCompare(b.nik)
+        );
+      });
+    }
     return {
       workDate: roster.workDate,
       data: data.slice((page - 1) * limit, page * limit),

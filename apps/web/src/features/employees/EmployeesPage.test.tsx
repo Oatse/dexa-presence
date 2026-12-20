@@ -109,6 +109,78 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
+it('cycles a sortable header through asc, desc and default, updates aria-sort/URL and clears page selection', async () => {
+  const fetchMock = mockApi();
+  show('/karyawan?q=Uji&halaman=1');
+  const table = await screen.findByRole('table');
+  expect(
+    within(table)
+      .getByRole('columnheader', { name: 'Karyawan' })
+      .hasAttribute('aria-sort'),
+  ).toBe(false);
+  expect(
+    within(table)
+      .getByRole('columnheader', { name: 'Aksi' })
+      .querySelector('button'),
+  ).toBeNull();
+  await userEvent.click(
+    within(table).getByRole('checkbox', { name: 'Pilih Karyawan Uji' }),
+  );
+  const button = within(table).getByRole('button', {
+    name: 'Karyawan',
+  });
+  button.focus();
+  await userEvent.keyboard('{Enter}');
+  for (const order of ['asc', 'desc', undefined]) {
+    const header = await screen.findByRole('columnheader', {
+      name: 'Karyawan',
+    });
+    expect(header.getAttribute('aria-sort')).toBe(
+      order === 'asc' ? 'ascending' : order === 'desc' ? 'descending' : null,
+    );
+    expect(screen.getByLabelText('Lokasi').textContent).toBe(
+      order ? `?q=Uji&urut=name&arah=${order}` : '?q=Uji',
+    );
+    expect(
+      screen.getByRole<HTMLInputElement>('checkbox', {
+        name: 'Pilih Karyawan Uji',
+      }).checked,
+    ).toBe(false);
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        `/api/v1/employees?status=ACTIVE&page=1&limit=10&q=Uji${order ? `&sort=name&order=${order}` : ''}`,
+        expect.anything(),
+      ),
+    );
+    if (order !== undefined)
+      await userEvent.click(within(header).getByRole('button'));
+  }
+});
+
+it.each([
+  ['urut=email&arah=desc', 'descending'],
+  ['urut=email', 'ascending'],
+  ['urut=unknown&arah=asc', null],
+  ['urut=email&arah=invalid', null],
+  ['arah=desc', null],
+  ['urut=email&urut=name&arah=asc', null],
+])('restores or ignores URL sort %s', async (query, direction) => {
+  const fetchMock = mockApi();
+  show(`/karyawan?${query}`);
+  const table = await screen.findByRole('table');
+  expect(
+    within(table)
+      .getByRole('columnheader', { name: 'Email' })
+      .getAttribute('aria-sort'),
+  ).toBe(direction);
+  const path = fetchMock.mock.calls.find(([path]) =>
+    path.includes('/employees?'),
+  )![0];
+  expect(new URL(path, 'http://localhost').searchParams.get('sort')).toBe(
+    direction ? 'email' : null,
+  );
+});
+
 it('renders the directory and sends URL filters, submitting search only on Enter and resetting pages', async () => {
   const fetchMock = mockApi();
   show(`/karyawan?q=Uji&departemen=${department.id}&status=ALL&halaman=2`);

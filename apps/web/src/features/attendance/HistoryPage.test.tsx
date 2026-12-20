@@ -105,6 +105,25 @@ it('shows an empty range and can retry an upstream failure', async () => {
   ).toBeTruthy();
 });
 
+it('sends personal history sorting and removes pagination from the URL', async () => {
+  const fetchMock = vi.fn(() =>
+    Promise.resolve(new Response(JSON.stringify(response))),
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  show();
+  const table = await screen.findByRole('table');
+  await userEvent.click(within(table).getByRole('button', { name: 'Tanggal' }));
+  expect(screen.getByTestId('location').textContent).toBe(
+    '?urut=workDate&arah=asc',
+  );
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/attendances/me?page=1&limit=10&sort=workDate&order=asc',
+      expect.anything(),
+    ),
+  );
+});
+
 it('rejects a reversed or over-366-day range without calling the server', async () => {
   const fetchMock = vi.fn(() =>
     Promise.resolve(new Response(JSON.stringify(response))),

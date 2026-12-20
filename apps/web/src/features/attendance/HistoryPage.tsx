@@ -14,6 +14,7 @@ import { Card } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
 import { PageHeader } from '../../components/shared/PageHeader';
 import { DataTable } from '../../components/shared/DataTable';
+import { useTableSort } from '../../components/shared/useTableSort';
 import { EmptyState } from '../../components/shared/EmptyState';
 import { Pagination } from '../../components/shared/Pagination';
 import { FormError } from '../../components/shared/FormError';
@@ -25,6 +26,7 @@ import { attendanceDuration, wibTimeLabel, wibWorkDate } from './wib';
 
 export function HistoryPage() {
   const [params, setParams] = useSearchParams();
+  const { sort, onSort } = useTableSort(['workDate', 'checkIn', 'checkOut']);
   const value = Number(params.get('halaman') ?? 1);
   const page = Number.isSafeInteger(value) && value > 0 ? value : 1;
   const from = params.get('dari');
@@ -35,11 +37,15 @@ export function HistoryPage() {
   }>();
   const [rangeError, setRangeError] = useState<string>();
   const history = useQuery({
-    queryKey: ['attendance', 'history', page, from, to],
+    queryKey: ['attendance', 'history', page, from, to, sort],
     queryFn: ({ signal }) => {
       const query = new URLSearchParams({ page: String(page), limit: '10' });
       if (from !== null) query.set('from', from);
       if (to !== null) query.set('to', to);
+      if (sort) {
+        query.set('sort', sort.key);
+        query.set('order', sort.order);
+      }
       return api<AttendanceHistoryResponse>(`/attendances/me?${query}`, {
         signal,
       });
@@ -133,11 +139,13 @@ export function HistoryPage() {
             <>
               <DataTable
                 caption="Riwayat absensi pribadi"
+                sort={sort}
+                onSort={onSort}
                 columns={[
-                  'Tanggal',
+                  { label: 'Tanggal', sort: 'workDate' },
                   'Status',
-                  'Masuk',
-                  'Pulang',
+                  { label: 'Masuk', sort: 'checkIn' },
+                  { label: 'Pulang', sort: 'checkOut' },
                   'Durasi',
                   'Foto',
                 ]}

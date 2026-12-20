@@ -173,6 +173,49 @@ describe('employee CRUD', () => {
       );
     },
   );
+  it('validates sorting and orders allowlisted fields with an ascending NIK tie-breaker', async () => {
+    for (const query of [
+      'sort=unknown',
+      'order=asc',
+      'sort=name&order=bad',
+      'sort=name&sort=email',
+      'sort=name&order=asc&order=desc',
+    ]) {
+      await request(app.getHttpServer())
+        .get('/internal/employees?' + query)
+        .expect(400, { code: 'VALIDATION_FAILED' });
+    }
+    expect(prisma.employee.findMany).not.toHaveBeenCalled();
+    for (const [sort, field] of Object.entries({
+      name: 'fullName',
+      nik: 'employeeNumber',
+      email: 'workEmail',
+      joinDate: 'joinDate',
+      status: 'status',
+    })) {
+      await request(app.getHttpServer())
+        .get('/internal/employees')
+        .query({ sort, order: 'desc' })
+        .expect(200);
+      expect(prisma.employee.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          orderBy: [{ [field]: 'desc' }, { employeeNumber: 'asc' }],
+        }),
+      );
+    }
+    await request(app.getHttpServer())
+      .get('/internal/employees?sort=department')
+      .expect(200);
+    expect(prisma.employee.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        orderBy: [{ department: { name: 'asc' } }, { employeeNumber: 'asc' }],
+      }),
+    );
+    await request(app.getHttpServer()).get('/internal/employees').expect(200);
+    expect(prisma.employee.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ orderBy: { employeeNumber: 'asc' } }),
+    );
+  });
   it('normalizes create input, provisions an account and exposes password only on create', async () => {
     const created = await request(app.getHttpServer())
       .post('/internal/employees')

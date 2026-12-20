@@ -19,6 +19,7 @@ import { Avatar } from '../../components/ui/avatar';
 import { Skeleton } from '../../components/ui/skeleton';
 import { PageHeader } from '../../components/shared/PageHeader';
 import { DataTable } from '../../components/shared/DataTable';
+import { useTableSort } from '../../components/shared/useTableSort';
 import { Pagination } from '../../components/shared/Pagination';
 import { EmptyState } from '../../components/shared/EmptyState';
 import { ErrorState } from '../../components/shared/ErrorState';
@@ -51,6 +52,14 @@ const barButton =
 export function EmployeesPage() {
   const client = useQueryClient();
   const [params, setParams] = useSearchParams();
+  const { sort, onSort } = useTableSort([
+    'name',
+    'nik',
+    'email',
+    'department',
+    'joinDate',
+    'status',
+  ]);
   const value = Number(params.get('halaman') ?? 1);
   const page = Number.isSafeInteger(value) && value > 0 ? value : 1;
   const q = params.get('q') ?? '';
@@ -69,7 +78,7 @@ export function EmployeesPage() {
     queryFn: ({ signal }) => api<Department[]>('/departments', { signal }),
   });
   const employees = useQuery({
-    queryKey: ['employees', q, departmentId, status, page],
+    queryKey: ['employees', q, departmentId, status, page, sort],
     queryFn: ({ signal }) => {
       const query = new URLSearchParams({
         status,
@@ -79,13 +88,18 @@ export function EmployeesPage() {
       // The server rejects empty filters, so only send the ones in use.
       if (q) query.set('q', q);
       if (departmentId) query.set('departmentId', departmentId);
+      if (sort) {
+        query.set('sort', sort.key);
+        query.set('order', sort.order);
+      }
       return api<Paginated<Employee>>(`/employees?${query}`, { signal });
     },
     refetchOnWindowFocus: 'always',
   });
-  // Selection belongs to one page of one filter; changing either starts empty.
-  const scope = `${q}|${departmentId}|${status}|${page}`;
+  // Selection belongs to one page, filter and sort; changing them starts empty.
+  const scope = `${q}|${departmentId}|${status}|${page}|${sort?.key ?? ''}|${sort?.order ?? ''}`;
   const [selection, setSelection] = useState({ scope, ids: [] as string[] });
+  if (selection.scope !== scope) setSelection({ scope, ids: [] });
   const selectable = (employees.data?.data ?? []).filter(
     (employee) => employee.role !== 'HR_ADMIN',
   );
@@ -393,6 +407,8 @@ export function EmployeesPage() {
             <>
               <DataTable
                 caption="Daftar karyawan"
+                sort={sort}
+                onSort={onSort}
                 columns={[
                   <input
                     type="checkbox"
@@ -417,11 +433,11 @@ export function EmployeesPage() {
                       )
                     }
                   />,
-                  'Karyawan',
-                  'Email',
-                  'Departemen',
-                  'Bergabung',
-                  'Status',
+                  { label: 'Karyawan', sort: 'name' },
+                  { label: 'Email', sort: 'email' },
+                  { label: 'Departemen', sort: 'department' },
+                  { label: 'Bergabung', sort: 'joinDate' },
+                  { label: 'Status', sort: 'status' },
                   'Aksi',
                 ]}
               >

@@ -127,7 +127,15 @@ export class EmployeesService {
     if (
       Object.keys(query).some(
         (key) =>
-          !['q', 'departmentId', 'status', 'page', 'limit'].includes(key),
+          ![
+            'q',
+            'departmentId',
+            'status',
+            'page',
+            'limit',
+            'sort',
+            'order',
+          ].includes(key),
       ) ||
       Object.values(query).some((value) => typeof value !== 'string')
     )
@@ -138,12 +146,20 @@ export class EmployeesService {
       status = 'ACTIVE',
       page: p = '1',
       limit: l = '10',
+      sort,
+      order = 'asc',
     } = query as Record<string, string>;
     const q = raw.trim();
     const page = Number(p),
       limit = Number(l);
     if (
       q.length > 100 ||
+      (query.order !== undefined && sort === undefined) ||
+      !['asc', 'desc'].includes(order) ||
+      (sort !== undefined &&
+        !['name', 'nik', 'email', 'department', 'joinDate', 'status'].includes(
+          sort,
+        )) ||
       (departmentId !== undefined && !isUUID(departmentId)) ||
       !['ACTIVE', 'INACTIVE', 'ALL'].includes(status) ||
       !/^\d+$/.test(p) ||
@@ -162,12 +178,23 @@ export class EmployeesService {
       }),
       ...(status === 'ALL' ? {} : { status: status as 'ACTIVE' | 'INACTIVE' }),
     };
+    const direction = order as Prisma.SortOrder;
+    const sorts: Record<string, Prisma.EmployeeOrderByWithRelationInput> = {
+      name: { fullName: direction },
+      nik: { employeeNumber: direction },
+      email: { workEmail: direction },
+      department: { department: { name: direction } },
+      joinDate: { joinDate: direction },
+      status: { status: direction },
+    };
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.employee.count({ where }),
       this.prisma.employee.findMany({
         where,
         include,
-        orderBy: { employeeNumber: 'asc' },
+        orderBy: sort
+          ? [sorts[sort]!, { employeeNumber: 'asc' }]
+          : { employeeNumber: 'asc' },
         skip: (page - 1) * limit,
         take: limit,
       }),

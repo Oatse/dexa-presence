@@ -19,6 +19,7 @@ import { Card } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
 import { PageHeader } from '../../components/shared/PageHeader';
 import { DataTable } from '../../components/shared/DataTable';
+import { useTableSort } from '../../components/shared/useTableSort';
 import { EmptyState } from '../../components/shared/EmptyState';
 import { Pagination } from '../../components/shared/Pagination';
 import { ErrorState } from '../../components/shared/ErrorState';
@@ -35,7 +36,16 @@ import {
 import { selectClass } from '../employees/EmployeeDialog';
 import { AttendanceDetail } from './AttendanceDetail';
 
-const filterNames = ['q', 'departemen', 'status', 'halaman', 'dari', 'sampai'];
+const filterNames = [
+  'q',
+  'departemen',
+  'status',
+  'halaman',
+  'dari',
+  'sampai',
+  'urut',
+  'arah',
+];
 const statusLabels = {
   BELUM_ABSEN: 'Belum Absen',
   SEDANG_BEKERJA: 'Sedang Bekerja',
@@ -51,6 +61,19 @@ export function MonitoringPage() {
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'riwayat' ? 'riwayat' : 'today';
   const isHistory = tab === 'riwayat';
+  const { sort, onSort } = useTableSort(
+    isHistory
+      ? ['workDate', 'checkIn', 'checkOut']
+      : [
+          'name',
+          'nik',
+          'department',
+          'status',
+          'checkIn',
+          'checkOut',
+          'duration',
+        ],
+  );
   const value = Number(params.get('halaman') ?? 1);
   const page = Number.isSafeInteger(value) && value > 0 ? value : 1;
   const q = params.get('q') ?? '';
@@ -85,6 +108,10 @@ export function MonitoringPage() {
   if (status) query.set('status', status);
   if (isHistory && from) query.set('from', from);
   if (isHistory && to) query.set('to', to);
+  if (sort) {
+    query.set('sort', sort.key);
+    query.set('order', sort.order);
+  }
   const today = useQuery({
     queryKey: ['monitoring', 'today', query.toString()],
     queryFn: ({ signal }) =>
@@ -387,19 +414,25 @@ export function MonitoringPage() {
           ) : (
             <>
               <DataTable
+                sort={sort}
+                onSort={onSort}
                 caption={
                   isHistory
                     ? 'Riwayat absensi karyawan'
                     : 'Absensi karyawan hari ini'
                 }
                 columns={[
-                  ...(isHistory ? ['Tanggal'] : []),
-                  'Karyawan',
-                  'Departemen',
-                  'Status',
-                  'Masuk',
-                  'Pulang',
-                  'Durasi',
+                  ...(isHistory
+                    ? [{ label: 'Tanggal', sort: 'workDate' }]
+                    : []),
+                  isHistory ? 'Karyawan' : { label: 'Karyawan', sort: 'name' },
+                  isHistory
+                    ? 'Departemen'
+                    : { label: 'Departemen', sort: 'department' },
+                  isHistory ? 'Status' : { label: 'Status', sort: 'status' },
+                  { label: 'Masuk', sort: 'checkIn' },
+                  { label: 'Pulang', sort: 'checkOut' },
+                  isHistory ? 'Durasi' : { label: 'Durasi', sort: 'duration' },
                   isHistory ? 'Aksi' : 'Foto',
                 ]}
               >

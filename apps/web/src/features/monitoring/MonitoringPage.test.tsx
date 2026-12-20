@@ -124,6 +124,48 @@ beforeEach(() => {
 });
 
 describe('MonitoringPage', () => {
+  it.each([
+    [
+      '/monitoring?urut=duration&arah=desc&halaman=2',
+      '/monitoring/today',
+      'duration',
+    ],
+    [
+      '/monitoring?tab=riwayat&urut=checkOut&arah=desc&halaman=2',
+      '/attendances',
+      'checkOut',
+    ],
+  ])(
+    'sends URL sorting for %s without sorting the summary',
+    async (url, path, key) => {
+      const fetchMock = mockApi();
+      show(url);
+      const table = await screen.findByRole('table');
+      await waitFor(() =>
+        expect(fetchMock).toHaveBeenCalledWith(
+          `/api/v1${path}?page=2&limit=10&sort=${key}&order=desc`,
+          expect.anything(),
+        ),
+      );
+      const header = within(table).getByRole('columnheader', {
+        name: key === 'duration' ? 'Durasi' : 'Pulang',
+      });
+      expect(header.getAttribute('aria-sort')).toBe('descending');
+      expect(
+        fetchMock.mock.calls
+          .filter(([path]) => path.includes('/summary'))
+          .every(([path]) => !path.includes('sort=')),
+      ).toBe(true);
+      if (key === 'checkOut') {
+        for (const name of ['Karyawan', 'Departemen', 'Status', 'Durasi'])
+          expect(
+            within(table)
+              .getByRole('columnheader', { name })
+              .querySelector('button'),
+          ).toBeNull();
+      }
+    },
+  );
   it('renders status, WIB date and times, offers photos only for evidence, and updates URL pagination', async () => {
     const fetchMock = mockApi();
     show();

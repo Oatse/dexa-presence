@@ -11,6 +11,7 @@ import type {
 } from '@dexa/contracts';
 import { MonitoringController } from '../src/modules/monitoring/monitoring.controller';
 import { RecordsController } from '../src/modules/attendance/records.controller';
+import { HistoryController } from '../src/modules/attendance/history.controller';
 import { InternalClient } from '../src/clients/internal.client';
 import type { AuthRequest } from '../src/common/session.guard';
 
@@ -134,12 +135,136 @@ it.each([
   { q: ['bad'] },
   { departmentId: 'bad' },
   { extra: 'bad' },
+  { sort: 'unknown' },
+  { order: 'asc' },
+  { sort: 'name', order: 'DESC' },
+  { sort: ['name', 'nik'] },
+  { sort: 'status', order: ['asc', 'desc'] },
 ])('validates today query %j before calls', async (query) => {
   const { client, controller } = setup();
   await expect(controller.today(req, query)).rejects.toBeInstanceOf(
     BadRequestException,
   );
   expect(client.eligible).not.toHaveBeenCalled();
+});
+
+it('sorts status in business order, keeps nulls last in both directions and breaks ties by NIK before paging', async () => {
+  const { client, controller } = setup();
+  const employees = [4, 2, 3, 1].map((n) => ({
+    employeeId: id(n),
+    nik: `EMP-00000${n}`,
+    fullName: 'Same',
+    department: 'Same',
+  }));
+  client.eligible.mockResolvedValue({
+    data: employees,
+    meta: { page: 1, limit: 100, total: 4, totalPages: 1 },
+  });
+  client.attendance.mockResolvedValue({
+    workDate,
+    rows: [
+      {
+        employeeId: id(2),
+        attendanceId: id(2),
+        status: 'SEDANG_BEKERJA',
+        checkInAt: `${workDate}T02:00:00Z`,
+        checkOutAt: null,
+        durationSeconds: null,
+        evidence: [],
+      },
+      ...[3, 4].map((n) => ({
+        employeeId: id(n),
+        attendanceId: id(n),
+        status: 'SELESAI' as const,
+        checkInAt: `${workDate}T01:00:00Z`,
+        checkOutAt: `${workDate}T09:00:00Z`,
+        durationSeconds: 28800,
+        evidence: [],
+      })),
+    ],
+  });
+  const ids = async (sort: string, order?: string) =>
+    (
+      await controller.today(req, { sort, ...(order ? { order } : {}) })
+    ).data.map((row) => row.employeeId);
+  expect(await ids('status')).toEqual([id(1), id(2), id(3), id(4)]);
+  expect(await ids('status', 'desc')).toEqual([id(3), id(4), id(2), id(1)]);
+  expect(await ids('checkIn')).toEqual([id(3), id(4), id(2), id(1)]);
+  expect(await ids('checkIn', 'desc')).toEqual([id(2), id(3), id(4), id(1)]);
+  for (const sort of ['checkOut', 'duration']) {
+    for (const order of ['asc', 'desc'])
+      expect(await ids(sort, order)).toEqual([id(3), id(4), id(1), id(2)]);
+  }
+  expect(await ids('name', 'desc')).toEqual([id(1), id(2), id(3), id(4)]);
+  expect(
+    (
+      await controller.today(req, {
+        sort: 'status',
+        order: 'desc',
+        page: '2',
+        limit: '1',
+      })
+    ).data[0]?.employeeId,
+  ).toBe(id(4));
+});
+
+it('rejects sort and order on summary with 400 before any upstream call', async () => {
+  const { client, controller } = setup();
+  for (const query of [
+    { sort: 'status' },
+    { order: 'asc' },
+    { sort: 'status', order: 'desc' },
+  ]) {
+    await expect(controller.summary(req, query)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'VALIDATION_FAILED' },
+    });
+  }
+  expect(client.eligible).not.toHaveBeenCalled();
+});
+
+it('validates and forwards attendance sorting for HR records and personal history', async () => {
+  const attendance = jest.fn().mockResolvedValue({
+    data: [],
+    meta: { page: 1, limit: 10, total: 0, totalPages: 0 },
+  });
+  const client = {
+    attendance,
+    workforce: jest.fn(),
+  } as unknown as InternalClient;
+  const records = new RecordsController(client);
+  const history = new HistoryController(client);
+  for (const list of [
+    (query: Record<string, unknown>) => records.list(req, query),
+    (query: Record<string, unknown>) =>
+      Promise.resolve().then(() => history.history(req, query)),
+  ]) {
+    for (const query of [
+      { sort: 'name' },
+      { order: 'desc' },
+      { sort: 'checkIn', order: 'bad' },
+      { sort: ['checkIn', 'checkOut'] },
+      { sort: 'workDate', order: ['asc', 'desc'] },
+    ]) {
+      await expect(list(query)).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'VALIDATION_FAILED' },
+      });
+    }
+  }
+  expect(attendance).not.toHaveBeenCalled();
+  await records.list(req, { sort: 'checkOut', order: 'desc' });
+  expect(attendance).toHaveBeenLastCalledWith(
+    expect.objectContaining({ path: '/records?sort=checkOut&order=desc' }),
+    req.actor.employeeId,
+    req.id,
+  );
+  await history.history(req, { sort: 'checkIn' });
+  expect(attendance).toHaveBeenLastCalledWith(
+    expect.objectContaining({ path: '/history?sort=checkIn' }),
+    req.actor.employeeId,
+    req.id,
+  );
 });
 
 const employee: AttendanceRecord['employee'] = {

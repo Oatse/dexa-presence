@@ -46,11 +46,33 @@ it('uses one read transaction and stable ordering with the actor and inclusive d
     { from: '2026-12-19' },
     { from: '2025-01-01' },
     { to: ['2026-12-18'] },
+    { sort: 'unknown' },
+    { order: 'asc' },
+    { sort: 'checkIn', order: 'bad' },
+    { sort: ['workDate', 'checkIn'] },
+    { sort: 'checkOut', order: ['asc', 'desc'] },
   ])
     await expect(service.history(actor, query)).rejects.toMatchObject({
       response: { code: 'VALIDATION_FAILED' },
     });
   expect(transaction).toHaveBeenCalledTimes(1);
+});
+
+it('sorts nullable checkout last and adds a stable id tie-breaker', async () => {
+  const findMany = jest.fn().mockResolvedValue([]);
+  const service = new HistoryService(
+    {
+      attendance: { count: jest.fn().mockResolvedValue(0), findMany },
+      $transaction: (queries: Promise<unknown>[]) => Promise.all(queries),
+    } as unknown as PrismaService,
+    () => new Date('2026-12-18T01:00:00Z'),
+  );
+  await service.history(actor, { sort: 'checkOut' });
+  expect(findMany).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      orderBy: [{ checkOutAt: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
+    }),
+  );
 });
 
 it('derives past incomplete state, duration and evidence without leaking persistence fields', async () => {

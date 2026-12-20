@@ -7,6 +7,7 @@ export function reportingQuery(
   query: Record<string, unknown>,
   allowed: string[],
   statuses: string[],
+  sortKeys: string[] = [],
 ) {
   if (
     Object.keys(query).some((key) => !allowed.includes(key)) ||
@@ -17,7 +18,10 @@ export function reportingQuery(
   if (
     (values.q?.trim().length ?? 0) > 100 ||
     (values.departmentId !== undefined && !isUUID(values.departmentId)) ||
-    (values.status !== undefined && !statuses.includes(values.status))
+    (values.status !== undefined && !statuses.includes(values.status)) ||
+    (values.sort !== undefined && !sortKeys.includes(values.sort)) ||
+    (values.order !== undefined &&
+      (values.sort === undefined || !['asc', 'desc'].includes(values.order)))
   )
     throw invalidQuery();
   const page = Number(values.page ?? '1');

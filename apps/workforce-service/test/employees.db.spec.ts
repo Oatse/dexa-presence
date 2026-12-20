@@ -99,6 +99,41 @@ suite('employee provisioning on MySQL (WORKFORCE_TEST_DATABASE_URL)', () => {
     expect(await prisma.employee.count()).toBe(10);
     expect(await prisma.account.count()).toBe(10);
   });
+  it('sorts department names and full names before paging, breaking ties by NIK ascending', async () => {
+    const other = await prisma.department.create({
+      data: { code: 'ALPHA', name: 'Alpha' },
+    });
+    const first = (await service.create({ ...body('first'), fullName: 'Same' }))
+      .employee;
+    const second = (
+      await service.create({ ...body('second'), fullName: 'Same' })
+    ).employee;
+    const alpha = (
+      await service.create({
+        ...body('alpha'),
+        departmentId: other.id,
+        fullName: 'Zed',
+      })
+    ).employee;
+    expect(
+      (await service.list({ sort: 'department' })).data.map((row) => row.id),
+    ).toEqual([alpha.id, first.id, second.id]);
+    expect(
+      (await service.list({ sort: 'department', order: 'desc' })).data.map(
+        (row) => row.id,
+      ),
+    ).toEqual([first.id, second.id, alpha.id]);
+    expect(
+      (await service.list({ sort: 'name', order: 'desc' })).data.map(
+        (row) => row.id,
+      ),
+    ).toEqual([alpha.id, first.id, second.id]);
+    expect(
+      (
+        await service.list({ sort: 'department', limit: '1', page: '2' })
+      ).data.map((row) => row.id),
+    ).toEqual([first.id]);
+  });
   it('rejects duplicate email including different case without extra rows', async () => {
     await service.create(body());
     for (const workEmail of [body().workEmail, body().workEmail.toUpperCase()])

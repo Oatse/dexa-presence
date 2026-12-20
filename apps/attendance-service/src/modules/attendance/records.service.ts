@@ -9,7 +9,11 @@ import { PrismaService } from '../../prisma.service';
 import { isUUID } from '../../common/uuid';
 import { CLOCK, type Clock } from './attendance.service';
 import { durationSeconds, status, workDate } from './attendance.rules';
-import { historyRange, type HistoryQuery } from './history.service';
+import {
+  attendanceOrder,
+  historyRange,
+  type HistoryQuery,
+} from './history.service';
 
 const invalid = () => new BadRequestException({ code: 'VALIDATION_FAILED' });
 const include = {
@@ -40,7 +44,10 @@ export class RecordsService {
   async list(query: HistoryQuery & { status?: unknown }, body: unknown) {
     if (
       Object.keys(query).some(
-        (key) => !['from', 'to', 'page', 'limit', 'status'].includes(key),
+        (key) =>
+          !['from', 'to', 'page', 'limit', 'status', 'sort', 'order'].includes(
+            key,
+          ),
       )
     )
       throw invalid();
@@ -66,6 +73,7 @@ export class RecordsService {
         !['SELESAI', 'SEDANG_BEKERJA', 'BELUM_LENGKAP'].includes(query.status))
     )
       throw invalid();
+    const orderBy = attendanceOrder(query);
     const today = workDate(this.clock());
     const { from, to, page, limit } = historyRange(query, today);
     const conditions: Prisma.AttendanceWhereInput[] = [
@@ -85,7 +93,11 @@ export class RecordsService {
       this.prisma.attendance.findMany({
         where,
         include,
-        orderBy: [{ workDate: 'desc' }, { checkInAt: 'desc' }, { id: 'desc' }],
+        orderBy: orderBy ?? [
+          { workDate: 'desc' },
+          { checkInAt: 'desc' },
+          { id: 'desc' },
+        ],
         skip: (page - 1) * limit,
         take: limit,
       }),

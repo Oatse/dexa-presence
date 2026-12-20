@@ -1,10 +1,4 @@
-import {
-  BadRequestException,
-  Controller,
-  Get,
-  Query,
-  Req,
-} from '@nestjs/common';
+import { Controller, Get, Query, Req } from '@nestjs/common';
 import {
   ApiCookieAuth,
   ApiExtraModels,
@@ -17,6 +11,7 @@ import type { AttendanceHistoryResponse } from '@dexa/contracts';
 import { InternalClient } from '../../clients/internal.client';
 import type { AuthRequest } from '../../common/session.guard';
 import { problem, ProblemDto } from '../../common/problem.dto';
+import { reportingQuery } from '../monitoring/reporting-query';
 
 @ApiTags('Attendance')
 @ApiCookieAuth('dp_session')
@@ -125,18 +120,23 @@ export class HistoryController {
     },
   })
   @Get('me')
+  @ApiQuery({
+    name: 'sort',
+    required: false,
+    enum: ['workDate', 'checkIn', 'checkOut'],
+  })
+  @ApiQuery({ name: 'order', required: false, enum: ['asc', 'desc'] })
   history(
     @Req() req: AuthRequest,
     @Query() query: Record<string, unknown>,
   ): Promise<AttendanceHistoryResponse> {
-    const params = new URLSearchParams();
-    for (const key of ['page', 'limit', 'from', 'to']) {
-      const value = query[key];
-      if (value === undefined) continue;
-      if (typeof value !== 'string')
-        throw new BadRequestException({ code: 'VALIDATION_FAILED' });
-      params.set(key, value);
-    }
+    const { values } = reportingQuery(
+      query,
+      ['page', 'limit', 'from', 'to', 'sort', 'order'],
+      [],
+      ['workDate', 'checkIn', 'checkOut'],
+    );
+    const params = new URLSearchParams(values);
     return this.client.attendance<AttendanceHistoryResponse>(
       { method: 'GET', path: `/history?${params}` },
       req.actor.employeeId,

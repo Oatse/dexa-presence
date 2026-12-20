@@ -62,6 +62,12 @@ export class RecordsController {
     maximum: 100,
   })
   @Get()
+  @ApiQuery({
+    name: 'sort',
+    required: false,
+    enum: ['workDate', 'checkIn', 'checkOut'],
+  })
+  @ApiQuery({ name: 'order', required: false, enum: ['asc', 'desc'] })
   @SetMetadata('auth:role', 'HR_ADMIN')
   @ApiOkResponse({
     description:
@@ -73,8 +79,19 @@ export class RecordsController {
   ): Promise<AttendanceRecordsResponse> {
     const { values } = reportingQuery(
       query,
-      ['q', 'departmentId', 'status', 'from', 'to', 'page', 'limit'],
+      [
+        'q',
+        'departmentId',
+        'status',
+        'from',
+        'to',
+        'page',
+        'limit',
+        'sort',
+        'order',
+      ],
       ['SEDANG_BEKERJA', 'SELESAI', 'BELUM_LENGKAP'],
+      ['workDate', 'checkIn', 'checkOut'],
     );
     const { q, departmentId, ...attendanceQuery } = values;
     let employeeIds: string[] | undefined;

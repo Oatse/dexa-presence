@@ -40,6 +40,57 @@ suite('personal history on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
     actor = randomUUID();
   });
 
+  it('sorts both lists before pagination with id ties and null checkout last in either direction', async () => {
+    const records = new RecordsService(prisma, () => today);
+    const open = await insert(actor, '2026-12-15');
+    const early = await insert(actor, '2026-12-16', true);
+    const tie = await insert(actor, '2026-12-17', true);
+    const late = await insert(actor, '2026-12-18', true);
+    await prisma.attendance.updateMany({
+      where: { id: { in: [early.id, tie.id] } },
+      data: {
+        checkInAt: new Date('2026-12-16T01:00:00Z'),
+        checkOutAt: new Date('2026-12-18T08:00:00Z'),
+      },
+    });
+    await insert(randomUUID(), '2026-12-18', true);
+    const ties = [early.id, tie.id].sort();
+    for (const sort of ['workDate', 'checkIn', 'checkOut']) {
+      for (const order of ['asc', 'desc']) {
+        const expected =
+          sort === 'workDate'
+            ? order === 'asc'
+              ? [open.id, early.id, tie.id, late.id]
+              : [late.id, tie.id, early.id, open.id]
+            : order === 'desc'
+              ? [late.id, ...ties, open.id]
+              : sort === 'checkOut'
+                ? [...ties, late.id, open.id]
+                : [open.id, ...ties, late.id];
+        for (const list of [
+          (query: Parameters<HistoryService['history']>[1]) =>
+            history.history(actor, query),
+          (query: Parameters<HistoryService['history']>[1]) =>
+            records.list(query, { employeeIds: [actor] }),
+        ]) {
+          const result = await list({ sort, order });
+          expect(result.data.map((row) => row.attendanceId)).toEqual(expected);
+          const pages: string[] = [];
+          for (let page = 1; page <= expected.length; page++) {
+            const result = await list({
+              sort,
+              order,
+              page: String(page),
+              limit: '1',
+            });
+            pages.push(result.data[0]!.attendanceId);
+          }
+          expect(pages).toEqual(expected);
+        }
+      }
+    }
+  });
+
   it('filters HR records in SQL before pagination with descending check-in and id tie-breakers', async () => {
     const records = new RecordsService(prisma, () => today);
     const other = randomUUID();
