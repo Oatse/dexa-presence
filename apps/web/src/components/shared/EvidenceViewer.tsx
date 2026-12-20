@@ -25,7 +25,10 @@ export function EvidenceViewer({
   const [error, setError] = useState<unknown>();
   const [attempt, setAttempt] = useState(0);
   // Metadata loads and fails apart from the photo, so a failed fetch never reads as "no location".
-  const detail = useQuery(attendanceDetailQuery(attendanceId));
+  const detail = useQuery({
+    ...attendanceDetailQuery(attendanceId),
+    staleTime: 0,
+  });
   const location =
     detail.data?.[type === 'CHECK_IN' ? 'checkInLocation' : 'checkOutLocation'];
   const at = detail.data?.[type === 'CHECK_IN' ? 'checkInAt' : 'checkOutAt'];

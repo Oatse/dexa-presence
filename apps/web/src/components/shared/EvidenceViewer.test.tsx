@@ -111,7 +111,7 @@ describe('EvidenceViewer', () => {
     show('CHECK_OUT');
     const caption = await screen.findByText(/^ABSEN PULANG.*WIB\./);
     expect(caption.textContent).toBe(
-      'ABSEN PULANG | Synthetic Employee (EMP-000002). Kamis, 17 Desember 2026 18.02.47 WIB. Lat -6.255011 Long 106.799087 ±12 m Alt — m',
+      'ABSEN PULANG | Synthetic Employee (EMP-000002). Kamis, 17 Desember 2026 18.02.47 WIB. Lat -6.255011 Long 106.799087 ±12 m',
     );
     expect(
       screen

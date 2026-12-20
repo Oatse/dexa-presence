@@ -393,10 +393,10 @@ it('lists both reported locations in the detail and links each to OpenStreetMap'
   const dialog = await screen.findByRole('dialog', { name: 'Detail absensi' });
   const section = await within(dialog).findByRole('region', { name: 'Lokasi' });
   expect(section.textContent).toContain(
-    'MasukLat -6.200000 Long 106.800000 ±12 m Alt — m',
+    'MasukLat -6.200000 Long 106.800000 ±12 m',
   );
   expect(section.textContent).toContain(
-    'PulangLat -6.300000 Long 106.900000 ±12 m Alt — m',
+    'PulangLat -6.300000 Long 106.900000 ±12 m',
   );
   expect(
     within(section).getByRole('link', { name: /Buka lokasi pulang/ }),

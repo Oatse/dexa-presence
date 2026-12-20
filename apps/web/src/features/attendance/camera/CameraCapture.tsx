@@ -119,6 +119,7 @@ export function CameraCapture({
       });
     } catch {
       setCaptureFailed(true);
+      request();
     }
   }
   function retake() {

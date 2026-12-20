@@ -23,7 +23,7 @@ describe('stampLines', () => {
     ]);
   });
 
-  it('keeps zero coordinates, shows a missing altitude and a missing location', () => {
+  it('keeps zero coordinates and omits missing altitude or location', () => {
     const at = new Date('2026-12-17T01:00:00.000Z');
     expect(
       stampLines({
@@ -40,7 +40,7 @@ describe('stampLines', () => {
     ).toEqual([
       'ABSEN MASUK',
       'Kamis, 17 Desember 2026 08.00.00 WIB',
-      'Lat 0.000000 Long 0.000000 ±5 m Alt — m',
+      'Lat 0.000000 Long 0.000000 ±5 m',
     ]);
     expect(stampLines({ type: 'CHECK_IN', at, location: null })[2]).toBe(
       'Lokasi tidak tersedia',

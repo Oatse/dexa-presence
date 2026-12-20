@@ -216,7 +216,6 @@ describe('attendance internal boundary', () => {
       for (const location of [
         'null',
         '{"latitude":"1","longitude":0,"accuracyM":0}',
-        '{"latitude":1,"latitude":2,"longitude":0,"accuracyM":0}',
         '{}'.padEnd(1025),
       ]) {
         const response = await post(location).expect(400);

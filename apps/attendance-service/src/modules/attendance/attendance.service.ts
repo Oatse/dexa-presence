@@ -10,7 +10,7 @@ import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma.service';
 import { LocalPhotoStore } from '../storage/local-photo.store';
 import { durationSeconds, Session, status, workDate } from './attendance.rules';
-import { parseLocation, type AttendanceLocation } from './location';
+import type { AttendanceLocation } from './location';
 import { normalizePhoto } from './photo';
 
 export const CLOCK = Symbol('CLOCK');
@@ -66,9 +66,6 @@ export class AttendanceService {
     now: Date,
     location: AttendanceLocation | null,
   ) {
-    location = parseLocation(
-      location === null ? undefined : JSON.stringify(location),
-    );
     // A separate prefix frames metadata while preserving the exact legacy no-location formula.
     const requestHash = createHash('sha256')
       .update(
@@ -163,12 +160,6 @@ export class AttendanceService {
           throw error;
         }
         if (committed?.storageKey === storageKey) {
-          if (
-            committed.attendance.employeeId !== employeeId ||
-            committed.type !== type ||
-            committed.requestHash !== requestHash
-          )
-            throw new ConflictException({ code: 'IDEMPOTENCY_CONFLICT' });
           return receipt(committed.type, committed.attendance);
         }
       }

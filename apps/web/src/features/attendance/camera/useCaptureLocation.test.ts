@@ -4,7 +4,8 @@ import { useCaptureLocation } from './useCaptureLocation';
 
 type Success = (position: GeolocationPosition) => void;
 let requests: { success: Success; failure: () => void }[];
-let getCurrentPosition: ReturnType<typeof vi.fn>;
+let watchPosition: ReturnType<typeof vi.fn>;
+let clearWatch: ReturnType<typeof vi.fn>;
 
 function position(
   latitude: number,
@@ -23,11 +24,12 @@ function position(
 
 beforeEach(() => {
   requests = [];
-  getCurrentPosition = vi.fn((success: Success, failure: () => void) =>
+  watchPosition = vi.fn((success: Success, failure: () => void) =>
     requests.push({ success, failure }),
   );
+  clearWatch = vi.fn();
   Object.defineProperty(navigator, 'geolocation', {
-    value: { getCurrentPosition },
+    value: { watchPosition, clearWatch },
     configurable: true,
   });
 });
@@ -39,10 +41,10 @@ function mounted() {
 }
 
 describe('useCaptureLocation', () => {
-  it('asks once for a fresh high-accuracy fix and reports its accuracy', () => {
+  it('watches for a fresh high-accuracy fix and reports its accuracy', () => {
     const { result } = mounted();
     expect(result.current.status).toBe('locating');
-    expect(getCurrentPosition).toHaveBeenCalledWith(
+    expect(watchPosition).toHaveBeenCalledWith(
       expect.any(Function),
       expect.any(Function),
       { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 },
@@ -55,6 +57,7 @@ describe('useCaptureLocation', () => {
       accuracyM: 12,
       altitudeM: null,
     });
+    expect(clearWatch).toHaveBeenCalledWith(1);
   });
 
   it('treats unsupported, denied and timeout as unavailable', () => {
@@ -79,12 +82,41 @@ describe('useCaptureLocation', () => {
     expect(result.current.freeze()).toBeNull();
 
     act(() => result.current.request());
+    expect(clearWatch).toHaveBeenCalledWith(1);
     act(() => result.current.request());
+    expect(clearWatch).toHaveBeenCalledWith(2);
     act(() => requests[1]!.success(position(-6.2, 106.8)));
     expect(result.current.status).toBe('locating');
     act(() => requests[2]!.success(position(-6.3, 106.9, { age: 31_000 })));
     expect(result.current.status).toBe('ready');
     expect(result.current.freeze()).toBeNull();
+  });
+
+  it('freezes a refreshed fix even when the camera has been open over 30 seconds', () => {
+    const now = Date.now();
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(now);
+    const { result } = mounted();
+    act(() => requests[0]!.success(position(-6.2, 106.8)));
+    nowSpy.mockReturnValue(now + 40_000);
+    act(() => requests[0]!.success(position(-6.3, 106.9)));
+    expect(result.current.freeze()).toMatchObject({
+      latitude: -6.3,
+      longitude: 106.9,
+    });
+    nowSpy.mockRestore();
+  });
+
+  it('keeps a received fix available when the watch later reports an error', () => {
+    const { result } = mounted();
+    act(() => requests[0]!.success(position(-6.2, 106.8)));
+    act(() => requests[0]!.failure());
+    expect(result.current.status).toBe('ready');
+  });
+
+  it('clears an active watch on unmount', () => {
+    const { unmount } = mounted();
+    unmount();
+    expect(clearWatch).toHaveBeenCalledWith(1);
   });
 
   it('drops an altitude outside the accepted range and a fix too coarse to send', () => {

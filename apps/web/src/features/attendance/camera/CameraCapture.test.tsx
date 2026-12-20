@@ -21,6 +21,7 @@ let getUserMedia: ReturnType<typeof vi.fn>;
 let drawImage: ReturnType<typeof vi.fn>;
 let blobs: number;
 let fixes: ((position: GeolocationPosition) => void)[];
+let clearWatch: ReturnType<typeof vi.fn>;
 
 const fix = (latitude: number, longitude: number) =>
   ({
@@ -30,8 +31,9 @@ const fix = (latitude: number, longitude: number) =>
 function allowLocation() {
   Object.defineProperty(navigator, 'geolocation', {
     value: {
-      getCurrentPosition: (success: (position: GeolocationPosition) => void) =>
+      watchPosition: (success: (position: GeolocationPosition) => void) =>
         fixes.push(success),
+      clearWatch,
     },
     configurable: true,
   });
@@ -47,6 +49,7 @@ beforeEach(() => {
   tracks = [];
   blobs = 0;
   fixes = [];
+  clearWatch = vi.fn();
   // Most journeys run without location, as when permission is denied.
   Object.defineProperty(navigator, 'geolocation', {
     value: undefined,
@@ -226,6 +229,22 @@ describe('CameraCapture', () => {
     expect(
       JSON.parse(sent(fetchMock.mock.calls[0]!).location as string),
     ).toMatchObject({ latitude: -6.2, longitude: 106.8 });
+  });
+
+  it('requests location again after a shutter failure while locating', async () => {
+    allowLocation();
+    const { onClose } = mount();
+    await cameraReady();
+    HTMLCanvasElement.prototype.toBlob = function (callback) {
+      callback(null);
+    };
+    await userEvent.click(captureButton());
+    await screen.findByText('Kamera belum siap. Coba ambil foto lagi.');
+    expect(fixes).toHaveLength(2);
+    expect(clearWatch).toHaveBeenCalled();
+    act(() => fixes[1]!(fix(-6.2, 106.8)));
+    expect(screen.getByRole('status').textContent).toBe('Lokasi ±12 m');
+    onClose.mockClear();
   });
 
   it('keeps the same photo and key after a network failure and uses a new key after retake', async () => {

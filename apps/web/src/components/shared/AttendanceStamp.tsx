@@ -3,7 +3,7 @@ import { wibStampTime } from '../../features/attendance/wib';
 
 /** Lat -6.255011 Long 106.799087 ±12 m Alt 55 m */
 export const formatLocation = (location: AttendanceLocation) =>
-  `Lat ${location.latitude.toFixed(6)} Long ${location.longitude.toFixed(6)} ±${Math.round(location.accuracyM)} m Alt ${location.altitudeM === null ? '—' : Math.round(location.altitudeM)} m`;
+  `Lat ${location.latitude.toFixed(6)} Long ${location.longitude.toFixed(6)} ±${Math.round(location.accuracyM)} m${location.altitudeM === null ? '' : ` Alt ${Math.round(location.altitudeM)} m`}`;
 
 export function stampLines({
   type,

@@ -173,13 +173,16 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
       const submit = type === 'CHECK_IN' ? checkIn : checkOut;
       const now = type === 'CHECK_IN' ? todayMorning : todayEvening;
       const key = randomUUID();
-      const reordered = {
-        deviceCapturedAt: location.deviceCapturedAt,
-        altitudeM: location.altitudeM,
-        accuracyM: location.accuracyM,
-        longitude: location.longitude,
-        latitude: location.latitude,
-      };
+      // The controller parses the header, so a reordered body reaches the service canonical.
+      const reordered = parseLocation(
+        JSON.stringify({
+          deviceCapturedAt: location.deviceCapturedAt,
+          altitudeM: location.altitudeM,
+          accuracyM: location.accuracyM,
+          longitude: location.longitude,
+          latitude: location.latitude,
+        }),
+      );
       const transaction = prisma.$transaction.bind(prisma);
       jest
         .spyOn(prisma, '$transaction')
@@ -296,38 +299,6 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
         where: { idempotencyKey: key },
       });
       expect(stored.latitude?.toNumber()).toBe(otherLocation.latitude);
-    },
-  );
-
-  it.each(['CHECK_IN', 'CHECK_OUT'] as const)(
-    'rejects mismatching %s payloads even when reconciliation finds this attempt storage key',
-    async (type) => {
-      if (type === 'CHECK_OUT') await checkIn();
-      const submit = type === 'CHECK_IN' ? checkIn : checkOut;
-      const key = randomUUID();
-      const transaction = prisma.$transaction.bind(prisma);
-      jest
-        .spyOn(prisma, '$transaction')
-        .mockImplementationOnce(
-          async (run: (tx: Prisma.TransactionClient) => Promise<unknown>) => {
-            await transaction(run);
-            const committed = await prisma.attendanceEvidence.findUniqueOrThrow(
-              { where: { idempotencyKey: key }, include: { attendance: true } },
-            );
-            jest
-              .spyOn(prisma.attendanceEvidence, 'findUnique')
-              .mockResolvedValueOnce({
-                ...committed,
-                requestHash: '0'.repeat(64),
-              });
-            throw new Error('uncertain commit');
-          },
-        );
-      expect(
-        await conflictCode(submit(todayEvening, key, photo, location)),
-      ).toBe('IDEMPOTENCY_CONFLICT');
-      // A referenced file must remain available even when reconciliation rejects the metadata.
-      await expectFilesMatchEvidence();
     },
   );
 

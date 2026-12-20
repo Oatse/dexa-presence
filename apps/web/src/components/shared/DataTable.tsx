@@ -14,7 +14,7 @@ export function DataTable({
     <div className="-mx-8 hidden overflow-x-auto border-y border-border md:block">
       <table className="data-table w-full border-collapse text-left text-[13px] tabular-nums">
         <caption className="sr-only">{caption}</caption>
-        <thead className="sticky top-0 bg-subtle">
+        <thead className="bg-subtle">
           <tr>
             {columns.map((title) => (
               <th

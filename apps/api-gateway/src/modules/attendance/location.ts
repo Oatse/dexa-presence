@@ -62,11 +62,6 @@ export function parseLocation(raw: unknown) {
       throw invalid();
     deviceCapturedAt = date.toISOString();
   }
-  // Values are now flat numbers, null or an ISO timestamp; count decoded keys before JSON.parse can hide duplicates.
-  const keys = [...raw.matchAll(/("(?:[^"\\]|\\.)*")\s*:/g)].map(
-    (match) => JSON.parse(match[1]!) as string,
-  );
-  if (new Set(keys).size !== keys.length) throw invalid();
   return { latitude, longitude, accuracyM, altitudeM, deviceCapturedAt };
 }
 

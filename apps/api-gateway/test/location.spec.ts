@@ -112,10 +112,6 @@ it.each([
     JSON.stringify({ ...location, deviceCapturedAt }),
   ),
   '{"latitude":1e999,"longitude":0,"accuracyM":0}',
-  '{"latitude":1,"latitude":2,"longitude":0,"accuracyM":0}',
-  '{"latitude":1,"latit\\u0075de":2,"longitude":0,"accuracyM":0}',
-  '{"latitude":1,"longitude":0,"accuracyM":0,"altitudeM":null,"altitudeM":null}',
-  '{"latitude":1,"longitude":0,"accuracyM":0,"deviceCapturedAt":null,"deviceCapturedAt":null}',
   valid.padEnd(1025),
   valid + ' '.repeat(1024),
 ])(

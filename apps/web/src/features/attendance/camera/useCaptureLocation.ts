@@ -5,15 +5,18 @@ type LocationStatus = 'locating' | 'ready' | 'unavailable';
 
 const MAX_AGE_MS = 30_000;
 
-/** One-shot device location for a capture. Optional: every failure just means "no location". */
+/** Device location for a capture. Optional: every failure just means "no location". */
 export function useCaptureLocation() {
-  // Bumped by request() and freeze() so late callbacks from an older request are ignored.
   const attempt = useRef(0);
+  const watch = useRef<number | null>(null);
   const fix = useRef<AttendanceLocation | null>(null);
   const [status, setStatus] = useState<LocationStatus>('locating');
   const [accuracyM, setAccuracyM] = useState<number>();
 
   const request = useCallback(() => {
+    if (watch.current !== null)
+      navigator.geolocation?.clearWatch(watch.current);
+    watch.current = null;
     const current = ++attempt.current;
     fix.current = null;
     setStatus('locating');
@@ -21,7 +24,7 @@ export function useCaptureLocation() {
       setStatus('unavailable');
       return;
     }
-    navigator.geolocation.getCurrentPosition(
+    watch.current = navigator.geolocation.watchPosition(
       ({ coords, timestamp }) => {
         if (current !== attempt.current) return;
         // The API rejects accuracy past 1000 km; such a fix is useless anyway.
@@ -44,7 +47,8 @@ export function useCaptureLocation() {
         setStatus('ready');
       },
       () => {
-        if (current === attempt.current) setStatus('unavailable');
+        if (current === attempt.current && fix.current === null)
+          setStatus('unavailable');
       },
       { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 },
     );
@@ -53,6 +57,9 @@ export function useCaptureLocation() {
   /** Snapshot for a shot: the current fix if at most 30 s old, else null. Later callbacks are ignored. */
   const freeze = useCallback(() => {
     attempt.current++;
+    if (watch.current !== null)
+      navigator.geolocation?.clearWatch(watch.current);
+    watch.current = null;
     const location = fix.current;
     return location &&
       Date.now() - Date.parse(location.deviceCapturedAt!) <= MAX_AGE_MS
@@ -63,6 +70,8 @@ export function useCaptureLocation() {
   useEffect(
     () => () => {
       attempt.current++;
+      if (watch.current !== null)
+        navigator.geolocation?.clearWatch(watch.current);
     },
     [],
   );
