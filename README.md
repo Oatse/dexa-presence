@@ -12,7 +12,7 @@ Employees check in and out with a live photo, the server's time and their device
 
 ![An employee checks in: Beranda, camera, stamped review, then the working state](docs/images/checkin.gif)
 
-[Features](#features) · [Quick start](#quick-start) · [Reviewer walkthrough](#reviewer-walkthrough) · [Architecture](#architecture) · [Testing](#testing) · [Limitations](#limitations)
+[Features](#features) · [Quick start](#quick-start) · [Reviewer walkthrough](#reviewer-walkthrough) · [Architecture](#architecture) · [Testing](#testing)
 
 ## Features
 
@@ -125,14 +125,6 @@ docs/                  architecture, API, database, UI and acceptance notes
 | `pnpm test:e2e` | Playwright journeys against the running stack, including the full reviewer journey at desktop and phone sizes, an authorization matrix over every API operation, and keyboard paths. Run `pnpm exec playwright install chromium` once first. |
 
 CI runs every command above on each push, along with a secret scan of the git history.
-
-## Limitations
-
-- There is no hosted demo. The app runs locally with Docker Compose.
-- Capture is tested in Chromium with a synthetic camera, not yet on a real phone. A phone needs the app served over HTTPS.
-- Location is reported by the device. It helps HR review WFH submissions but does not prove presence, and there is no geofencing.
-- Photos are kept until removed manually. Automatic retention is not implemented.
-- Monitoring loads the full roster on each request. This suits hundreds of employees; thousands would need a dedicated reporting store.
 
 ## Documentation
 
