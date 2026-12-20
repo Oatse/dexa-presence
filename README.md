@@ -12,14 +12,14 @@ Employees check in and out with a live photo, the server's time and their device
 
 ![An employee checks in: Beranda, camera, stamped review, then the working state](docs/images/checkin.gif)
 
-[Features](#features) · [Quick start](#quick-start) · [Reviewer walkthrough](#reviewer-walkthrough) · [Architecture](#architecture) · [Testing](#testing)
+[Features](#features) · [Quick start](#quick-start) · [Reviewer walkthrough](#reviewer-walkthrough) · [Architecture](#architecture) · [Security](#security) · [Testing](#testing)
 
 ## Features
 
 | Requirement | Implementation |
 | --- | --- |
 | Employee login | Sign in with NIK or work email. The first login and every HR reset require a new password. Logout, password change and deactivation end existing sessions. |
-| WFH attendance | Check in and out from Beranda with a live camera photo. The server sets the time. Each photo is stamped with name, NIK, WIB time and device location, and location is required. |
+| WFH attendance | Check in and out from Beranda with a live camera photo. The server sets the time. Each photo is stamped with name, NIK, WIB time and device location, and location is required. Photos and their location are deleted after 90 days by default; attendance times are kept. |
 | Attendance history | Riwayat lists each day with status, duration and both photos. |
 | Employee management (HR) | Data Karyawan creates, edits, deactivates and reactivates employees and resets passwords. NIKs such as `EMP-000042` are issued automatically. The list supports search, filters, column sorting and bulk actions. |
 | Attendance monitoring (HR) | Monitoring shows today's roster with totals and a history by date range, including deactivated employees. A record opens its photos and a map of where it was submitted. HR has read access only. |
@@ -99,8 +99,6 @@ flowchart LR
 | One database and one MySQL user per service | A service can only read and write its own data. Internal calls carry a service token and a request ID. |
 | Identity and time come from the server | The browser never supplies its role, the record owner or a timestamp. Dates follow the Asia/Jakarta calendar. |
 | Idempotency key per capture | Resending after a lost response returns the original receipt instead of creating a second record or file. |
-| Photos re-encoded and stored privately | Only the owner and HR can read them, and responses are not cached. |
-| Server-side sessions | Opaque session IDs in Redis, Argon2id password hashes, account lockout, CSRF tokens with an Origin allowlist. |
 
 **Stack:** TypeScript 6, NestJS 12, Prisma 7, MySQL 8.4, Redis 8, React 19, Vite 8, Tailwind CSS 4, TanStack Query, Leaflet, Docker Compose, GitHub Actions.
 
@@ -114,6 +112,22 @@ packages/contracts/    shared request and response types
 tests/e2e/             Playwright browser and API journeys
 docs/                  architecture, API, database, UI and acceptance notes
 ```
+
+## Security
+
+Each control below has a test that fails if it breaks.
+
+| Risk | Control | Tested in |
+| --- | --- | --- |
+| Leaked password database | Passwords are stored only as Argon2id hashes. | [employees.db.spec.ts](apps/workforce-service/test/employees.db.spec.ts) |
+| Password guessing | An account locks for 15 minutes after five failed attempts, and the gateway limits logins per IP. Failures look the same whether or not the account exists. | [auth.spec.ts](apps/workforce-service/test/auth.spec.ts), [auth.api.spec.ts](tests/e2e/auth.api.spec.ts) |
+| Stolen or outdated session | The browser holds only an opaque ID in an HttpOnly, host-only cookie. Sessions live in Redis and end on logout, password change, password reset and deactivation. | [auth.spec.ts](apps/api-gateway/test/auth.spec.ts), [auth.api.spec.ts](tests/e2e/auth.api.spec.ts) |
+| Cross-site requests | Every change requires the session's CSRF token and an allowed Origin. | [auth.api.spec.ts](tests/e2e/auth.api.spec.ts) |
+| Employees reaching HR features or other people's data | Role and owner come from the session. A test calls every documented operation as each role. | [authorization.api.spec.ts](tests/e2e/authorization.api.spec.ts), [history.spec.ts](tests/e2e/history.spec.ts) |
+| Forged identity or time on attendance | The gateway drops identity headers sent by the client, the server sets the time, and internal services reject calls without their service token. | [attendance.spec.ts](apps/api-gateway/test/attendance.spec.ts), [authorization.api.spec.ts](tests/e2e/authorization.api.spec.ts) |
+| Harmful or revealing uploads | Only JPEGs up to 3 MB and 12 MP are accepted. Photos are re-encoded without metadata, kept outside public paths and served `private, no-store` to the owner and HR only. | [photo.spec.ts](apps/attendance-service/test/photo.spec.ts), [attendance.api.spec.ts](tests/e2e/attendance.api.spec.ts) |
+| Personal data kept too long | Photos and their location are deleted after `PHOTO_RETENTION_DAYS` (90 by default). Interrupted deletions are retried on the next run. | [photo-retention.spec.ts](apps/attendance-service/test/photo-retention.spec.ts), [attendance.db.spec.ts](apps/attendance-service/test/attendance.db.spec.ts) |
+| Secrets committed to the repository | CI scans the full git history with gitleaks. | [ci.yml](.github/workflows/ci.yml) |
 
 ## Testing
 
