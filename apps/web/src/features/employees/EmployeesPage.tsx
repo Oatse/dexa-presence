@@ -7,7 +7,7 @@ import type {
   EmployeeCreated,
   Paginated,
 } from '@dexa/contracts';
-import { Users, UserMinus } from 'lucide-react';
+import { Pencil, Users, UserMinus } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
@@ -44,6 +44,10 @@ function positionMenu(details: HTMLDetailsElement) {
   menu.style.left = `${Math.max(8, Math.min(rect.right - 192, window.innerWidth - 200))}px`;
 }
 
+const checkClass = 'size-4 cursor-pointer accent-primary align-middle';
+const barButton =
+  'inline-flex min-h-9 items-center gap-2 rounded-lg px-3 font-medium hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent';
+
 export function EmployeesPage() {
   const client = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -57,7 +61,7 @@ export function EmployeesPage() {
   const [form, setForm] = useState<Employee | 'create'>();
   const [created, setCreated] = useState<EmployeeCreated>();
   const [resetting, setResetting] = useState<Employee>();
-  const [deactivating, setDeactivating] = useState<Employee>();
+  const [deactivating, setDeactivating] = useState<Employee[]>();
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string>();
   const departments = useQuery({
@@ -79,6 +83,25 @@ export function EmployeesPage() {
     },
     refetchOnWindowFocus: 'always',
   });
+  // Selection belongs to one page of one filter; changing either starts empty.
+  const scope = `${q}|${departmentId}|${status}|${page}`;
+  const [selection, setSelection] = useState({ scope, ids: [] as string[] });
+  const selectable = (employees.data?.data ?? []).filter(
+    (employee) => employee.role !== 'HR_ADMIN',
+  );
+  const selected =
+    selection.scope === scope
+      ? selectable.filter((employee) => selection.ids.includes(employee.id))
+      : [];
+  const select = (ids: string[]) => setSelection({ scope, ids });
+  const isSelected = (employee: Employee) => selected.includes(employee);
+  function toggle(employee: Employee) {
+    select(
+      isSelected(employee)
+        ? selected.filter((item) => item !== employee).map((item) => item.id)
+        : [...selected.map((item) => item.id), employee.id],
+    );
+  }
   useEffect(() => {
     // Native focus can scroll the table while opening a fixed menu.
     function closeMenus(event: Event) {
@@ -154,29 +177,49 @@ export function EmployeesPage() {
     setCreated(credentials);
     void client.invalidateQueries({ queryKey: ['employees'] });
   }
-  async function changeStatus(employee: Employee, deactivate: boolean) {
+  async function activate(employee: Employee) {
     setPending(true);
     setActionError(undefined);
     try {
-      await api(
-        deactivate
-          ? `/employees/${employee.id}`
-          : `/employees/${employee.id}/activate`,
-        { method: deactivate ? 'DELETE' : 'POST' },
-      );
-      setDeactivating(undefined);
+      await api(`/employees/${employee.id}/activate`, { method: 'POST' });
       void client.invalidateQueries({ queryKey: ['employees'] });
       void client.invalidateQueries({ queryKey: ['monitoring'] });
-      toast.success(
-        deactivate
-          ? 'Karyawan berhasil dinonaktifkan.'
-          : 'Karyawan berhasil diaktifkan.',
-      );
+      toast.success('Karyawan berhasil diaktifkan.');
     } catch (error) {
       setActionError(errorMessage(error));
     } finally {
       setPending(false);
     }
+  }
+  async function deactivate(list: Employee[]) {
+    setPending(true);
+    setActionError(undefined);
+    // DELETE is idempotent, so a partial failure can simply be confirmed again.
+    const results = await Promise.allSettled(
+      list.map((employee) =>
+        api(`/employees/${employee.id}`, { method: 'DELETE' }),
+      ),
+    );
+    setPending(false);
+    void client.invalidateQueries({ queryKey: ['employees'] });
+    void client.invalidateQueries({ queryKey: ['monitoring'] });
+    const failed = results.filter((result) => result.status === 'rejected');
+    if (failed.length > 0) {
+      const reason = errorMessage(failed[0]!.reason);
+      setActionError(
+        list.length === 1
+          ? reason
+          : `${failed.length} dari ${list.length} karyawan gagal dinonaktifkan. ${reason}`,
+      );
+      return;
+    }
+    setDeactivating(undefined);
+    select([]);
+    toast.success(
+      list.length === 1
+        ? 'Karyawan berhasil dinonaktifkan.'
+        : `${list.length} karyawan berhasil dinonaktifkan.`,
+    );
   }
   function actions(employee: Employee, size: 'sm' | 'md') {
     return employee.role === 'HR_ADMIN' ? (
@@ -234,8 +277,8 @@ export function EmployeesPage() {
               disabled={pending}
               onClick={() => {
                 setActionError(undefined);
-                if (employee.status === 'ACTIVE') setDeactivating(employee);
-                else void changeStatus(employee, false);
+                if (employee.status === 'ACTIVE') setDeactivating([employee]);
+                else void activate(employee);
               }}
             >
               {employee.status === 'ACTIVE' ? 'Nonaktifkan' : 'Aktifkan'}
@@ -351,6 +394,29 @@ export function EmployeesPage() {
               <DataTable
                 caption="Daftar karyawan"
                 columns={[
+                  <input
+                    type="checkbox"
+                    aria-label="Pilih semua karyawan di halaman ini"
+                    className={checkClass}
+                    disabled={selectable.length === 0}
+                    checked={
+                      selectable.length > 0 &&
+                      selected.length === selectable.length
+                    }
+                    ref={(input) => {
+                      if (input)
+                        input.indeterminate =
+                          selected.length > 0 &&
+                          selected.length < selectable.length;
+                    }}
+                    onChange={(event) =>
+                      select(
+                        event.target.checked
+                          ? selectable.map((employee) => employee.id)
+                          : [],
+                      )
+                    }
+                  />,
                   'Karyawan',
                   'Email',
                   'Departemen',
@@ -360,7 +426,21 @@ export function EmployeesPage() {
                 ]}
               >
                 {employees.data.data.map((employee) => (
-                  <tr key={employee.id}>
+                  <tr
+                    key={employee.id}
+                    className={isSelected(employee) ? 'bg-subtle' : undefined}
+                  >
+                    <td className="w-10">
+                      {employee.role !== 'HR_ADMIN' && (
+                        <input
+                          type="checkbox"
+                          aria-label={`Pilih ${employee.fullName}`}
+                          className={checkClass}
+                          checked={isSelected(employee)}
+                          onChange={() => toggle(employee)}
+                        />
+                      )}
+                    </td>
                     <th scope="row" className="min-w-48">
                       {identity(employee)}
                     </th>
@@ -426,6 +506,60 @@ export function EmployeesPage() {
           />
         </>
       )}
+      {selected.length > 0 && (
+        <>
+          {/* Keeps the pagination clear of the floating bar. */}
+          <div className="hidden h-16 md:block" aria-hidden="true" />
+          <section
+            aria-label="Aksi karyawan terpilih"
+            className="pointer-events-none fixed inset-x-0 bottom-6 z-20 hidden justify-center md:flex"
+          >
+            <div className="pointer-events-auto flex items-center gap-1 rounded-xl bg-text p-1.5 pl-4 text-sm text-white shadow-sm">
+              <span className="pr-2 tabular-nums" aria-live="polite">
+                Dipilih: {selected.length}
+              </span>
+              <span className="h-5 w-px bg-white/20" aria-hidden="true" />
+              <button
+                type="button"
+                className={barButton}
+                disabled={selected.length !== 1 || !departments.data || pending}
+                title={
+                  selected.length === 1 ? undefined : 'Pilih satu karyawan'
+                }
+                onClick={() => setForm(selected[0])}
+              >
+                <Pencil size={16} aria-hidden="true" />
+                Ubah
+              </button>
+              <span className="h-5 w-px bg-white/20" aria-hidden="true" />
+              <button
+                type="button"
+                className={barButton}
+                disabled={
+                  pending ||
+                  !selected.some((employee) => employee.status === 'ACTIVE')
+                }
+                onClick={() => {
+                  setActionError(undefined);
+                  setDeactivating(
+                    selected.filter((employee) => employee.status === 'ACTIVE'),
+                  );
+                }}
+              >
+                <UserMinus size={16} aria-hidden="true" />
+                Nonaktifkan
+              </button>
+              <button
+                type="button"
+                className="ml-1 min-h-9 rounded-lg bg-white px-3 font-semibold text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                onClick={() => select([])}
+              >
+                Batal
+              </button>
+            </div>
+          </section>
+        </>
+      )}
       {form && departments.data && (
         <EmployeeForm
           employee={form === 'create' ? undefined : form}
@@ -468,7 +602,11 @@ export function EmployeesPage() {
       )}
       {deactivating && (
         <EmployeeDialog
-          title={`Nonaktifkan ${deactivating.fullName}?`}
+          title={
+            deactivating.length === 1
+              ? `Nonaktifkan ${deactivating[0]!.fullName}?`
+              : `Nonaktifkan ${deactivating.length} karyawan?`
+          }
           pending={pending}
           onClose={() => {
             setDeactivating(undefined);
@@ -494,7 +632,7 @@ export function EmployeesPage() {
             </Button>
             <Button
               disabled={pending}
-              onClick={() => void changeStatus(deactivating, true)}
+              onClick={() => void deactivate(deactivating)}
             >
               <UserMinus size={16} aria-hidden="true" />
               {pending ? 'Menonaktifkan…' : 'Nonaktifkan'}

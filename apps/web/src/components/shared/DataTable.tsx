@@ -7,7 +7,7 @@ export function DataTable({
   children,
 }: {
   caption: string;
-  columns: string[];
+  columns: ReactNode[];
   children: ReactNode;
 }) {
   return (
@@ -16,9 +16,9 @@ export function DataTable({
         <caption className="sr-only">{caption}</caption>
         <thead className="bg-subtle">
           <tr>
-            {columns.map((title) => (
+            {columns.map((title, index) => (
               <th
-                key={title}
+                key={index}
                 scope="col"
                 className="whitespace-nowrap px-4 py-2.5 text-xs font-medium text-secondary"
               >

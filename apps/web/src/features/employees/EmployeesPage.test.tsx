@@ -367,6 +367,76 @@ it('requires confirmation for deactivation and keeps the dialog available to ret
   );
 });
 
+it('selects rows for a bulk action bar that edits one and deactivates only the active ones', async () => {
+  const second = { ...employee, id: 'second-id', fullName: 'Kedua Uji' };
+  const inactive = {
+    ...employee,
+    id: 'inactive-id',
+    fullName: 'Nonaktif Uji',
+    status: 'INACTIVE' as const,
+  };
+  const admin = { ...employee, id: 'admin-id', role: 'HR_ADMIN' as const };
+  const mutation = vi.fn<(path: string) => Promise<Response>>(() =>
+    Promise.resolve(new Response(null, { status: 204 })),
+  );
+  mockApi([employee, second, inactive, admin], mutation);
+  show('/karyawan?status=ALL');
+  const table = await screen.findByRole('table');
+  expect(within(table).getAllByRole('checkbox')).toHaveLength(4);
+  expect(
+    screen.queryByRole('region', { name: 'Aksi karyawan terpilih' }),
+  ).toBeNull();
+
+  await userEvent.click(
+    screen.getByRole('checkbox', { name: 'Pilih Karyawan Uji' }),
+  );
+  const bar = screen.getByRole('region', { name: 'Aksi karyawan terpilih' });
+  const all = screen.getByRole<HTMLInputElement>('checkbox', {
+    name: 'Pilih semua karyawan di halaman ini',
+  });
+  expect(within(bar).getByText('Dipilih: 1')).toBeTruthy();
+  expect(all.indeterminate).toBe(true);
+  await userEvent.click(within(bar).getByRole('button', { name: 'Ubah' }));
+  await userEvent.click(
+    within(screen.getByRole('dialog', { name: 'Ubah karyawan' })).getByRole(
+      'button',
+      { name: 'Batal' },
+    ),
+  );
+
+  await userEvent.click(all);
+  expect(within(bar).getByText('Dipilih: 3')).toBeTruthy();
+  expect(
+    within(bar).getByRole<HTMLButtonElement>('button', { name: 'Ubah' })
+      .disabled,
+  ).toBe(true);
+  await userEvent.click(
+    within(bar).getByRole('button', { name: 'Nonaktifkan' }),
+  );
+  const dialog = screen.getByRole('dialog', {
+    name: 'Nonaktifkan 2 karyawan?',
+  });
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Nonaktifkan' }),
+  );
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(mutation.mock.calls.map(([path]) => path)).toEqual([
+    `/api/v1/employees/${employee.id}`,
+    `/api/v1/employees/${second.id}`,
+  ]);
+  expect(
+    screen.queryByRole('region', { name: 'Aksi karyawan terpilih' }),
+  ).toBeNull();
+
+  await userEvent.click(
+    screen.getByRole('checkbox', { name: 'Pilih Kedua Uji' }),
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Batal' }));
+  expect(
+    screen.queryByRole('region', { name: 'Aksi karyawan terpilih' }),
+  ).toBeNull();
+});
+
 it('reactivates inactive employees directly and refreshes the directory', async () => {
   const fetchMock = mockApi([{ ...employee, status: 'INACTIVE' }], () =>
     Promise.resolve(json(employee)),

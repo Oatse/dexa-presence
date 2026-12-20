@@ -153,3 +153,30 @@ test('HR provisions an employee, employee changes the temporary password, HR res
     await employee.close();
   }
 });
+
+test('HR selects rows and deactivates them from the floating action bar', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Search keeps Budi on the page however many employees other runs added.
+  await page.goto('/karyawan?q=budi%40example.com');
+  await signIn(page, 'hr@example.com', hrPassword);
+  const table = page.getByRole('table', { name: 'Daftar karyawan' });
+  const bar = page.getByRole('region', { name: 'Aksi karyawan terpilih' });
+  const budi = table.getByRole('row').filter({ hasText: 'budi@example.com' });
+  await budi.getByRole('checkbox').check();
+  await expect(bar).toBeInViewport();
+  await expect(bar.getByText('Dipilih: 1')).toBeVisible();
+  await bar.getByRole('button', { name: 'Batal' }).click();
+  await expect(bar).toHaveCount(0);
+
+  await budi.getByRole('checkbox').check();
+  await bar.getByRole('button', { name: 'Nonaktifkan' }).click();
+  const dialog = page.getByRole('dialog', { name: /^Nonaktifkan .+\?$/ });
+  await dialog
+    .getByRole('button', { name: 'Nonaktifkan', exact: true })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  await expect(budi).toHaveCount(0);
+  await expect(bar).toHaveCount(0);
+});
