@@ -1,6 +1,6 @@
 # Architecture
 
-[Map](../CODEMAP.md) · [HTTP](api.md) · [Persistence](database.md) · [Checks](verification.md)
+[README](../README.md) · [HTTP](api.md) · [Persistence](database.md) · [Checks](verification.md)
 
 ## Boundaries
 
@@ -41,7 +41,9 @@ Static service credentials assume an isolated local network or HTTPS with restri
 
 Run four app containers, Redis, MySQL and persistent private storage via Compose. Publish web and Gateway only. Run migrations before seeding each database. Pass deterministic employee fixture IDs between seeds. Restarting must preserve user changes. Keep example credentials local to fictional development data.
 
-## Live demo
+## Hosting plan (not built)
+
+The submission runs locally only. This section records how a hosted demo would be assembled.
 
 Plan separate [Vercel projects](https://vercel.com/docs/monorepos) from one workspace. Route browser requests through same-origin [rewrites](https://vercel.com/docs/routing/rewrites) to Gateway. Treat services as externally reachable until access restrictions are verified.
 

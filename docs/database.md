@@ -1,6 +1,6 @@
 # Persistence contract
 
-[Business rules](../CONTEXT.md) · [API](api.md) · [Verification](verification.md)
+[README](../README.md) · [API](api.md) · [Verification](verification.md)
 
 ## Ownership
 

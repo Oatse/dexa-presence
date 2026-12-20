@@ -1,6 +1,6 @@
 # Interface guide
 
-[Product rules](../CONTEXT.md) · [API](api.md) · [Checks](verification.md)
+[README](../README.md) · [API](api.md) · [Checks](verification.md)
 
 ## Direction
 
@@ -37,7 +37,7 @@ Request video only through getUserMedia on HTTPS or localhost. Prefer the front 
 
 Show separate guidance for permission denial, missing hardware, a busy camera and an insecure origin. If retry fails, suggest another device or HR contact. A retake starts a new submission. Disable submit while pending.
 
-Device location is required for both attendance actions. Watch for a fresh fix (`watchPosition`, high accuracy, 5 s timeout) alongside the camera, show a small status chip and the line "Lokasi perangkat wajib untuk absen; dapat dilihat Anda dan HR." The shutter freezes the photo, key and a fix at most 30 s old; retries resend them unchanged, a retake asks again. A photo without a fresh fix cannot be sent: retry location, then retake. Explain denied permission separately from other failures and offer "Coba lagi".
+Device location is required for both attendance actions. Watch for a fresh fix (`watchPosition`, high accuracy, 5 s timeout) alongside the camera, show a small status chip and the line "Lokasi perangkat wajib untuk absen; dapat dilihat Anda dan HR." The shutter freezes the photo, key and a fix at most 30 s old; retries resend them unchanged, a retake asks again. The shutter stays disabled until a fix exists; a fix older than 30 s at the shutter means a retake. Explain denied permission separately from other failures and offer "Coba lagi".
 
 The stamp is an overlay, never burned into the JPEG: `ABSEN MASUK|PULANG | name (NIK)`, WIB date and time with seconds, `Lat … Long … ±acc m Alt … m` or "Lokasi tidak tersedia". Review uses device time labelled "Pratinjau · waktu perangkat"; saved photos use the server time and identity from `GET /attendances/:id`, labelled "Lokasi dilaporkan perangkat". The overlay is `aria-hidden`; the figcaption carries the same text. A failed detail fetch shows its own retry, never "Lokasi tidak tersedia".
 
@@ -45,6 +45,6 @@ The stamp is an overlay, never burned into the JPEG: `ABSEN MASUK|PULANG | name 
 
 ## Component boundaries
 
-- React + Vite, React Router, Tailwind, shadcn/ui primitives and Sonner. Customize actual business components such as CameraCapture, AttendanceCard, DataTable and EvidenceViewer.
-- TanStack Query owns remote state. Invalidate affected views after mutations. TanStack Table consumes server pages. Store shareable filters in the URL and reset pagination when filters change.
-- Use React Hook Form and Zod for forms, date-fns for display, local state for dialogs and a dedicated camera hook for media resources. Never persist photos or passwords in browser storage.
+- React + Vite, React Router, Tailwind, small in-house UI primitives and Sonner. Customize actual business components such as CameraCapture, AttendanceStamp, DataTable and EvidenceViewer.
+- TanStack Query owns remote state. Invalidate affected views after mutations. Tables render server pages. Store shareable filters in the URL and reset pagination when filters change.
+- Use React Hook Form and Zod for forms, `Intl.DateTimeFormat` in Asia/Jakarta for display, local state for dialogs and a dedicated camera hook for media resources. Never persist photos or passwords in browser storage.

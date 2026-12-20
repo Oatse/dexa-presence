@@ -1,6 +1,6 @@
 # HTTP contract
 
-Gateway prefix `/api/v1`. This is the route inventory until generated OpenAPI is available. Keep internal lookups private. [Roles and rules](../CONTEXT.md) · [Session flow](architecture.md#request-trust)
+Gateway prefix `/api/v1`. Full request and response schemas are in Swagger at `/docs`; this page records the route inventory and contract decisions. Keep internal lookups private. [README](../README.md) · [Session flow](architecture.md#request-trust)
 
 ## Routes
 
