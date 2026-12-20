@@ -153,7 +153,7 @@ test('stamps device locations on capture, history and the HR detail map', async 
   }
 });
 
-test('blocks submission when location permission is denied', async ({
+test('blocks capture when location permission is denied', async ({
   browser,
 }) => {
   // Remove the default grant so Chromium denies the request.
@@ -168,13 +168,12 @@ test('blocks submission when location permission is denied', async ({
         'Akses lokasi ditolak. Izinkan lokasi di pengaturan browser untuk absen.',
       ),
     ).toBeVisible();
-    await checkIn.camera.getByRole('button', { name: 'Ambil foto' }).click();
-    await expect(checkIn.review).toContainText('Lokasi tidak tersedia');
+    // Without a fix no photo can be taken, so nothing can be sent.
     await expect(
-      checkIn.review.getByRole('button', { name: 'Kirim' }),
+      checkIn.camera.getByRole('button', { name: 'Ambil foto' }),
     ).toBeDisabled();
     await expect(
-      checkIn.review.getByRole('button', { name: 'Coba lagi', exact: true }),
+      checkIn.camera.getByRole('button', { name: 'Coba lagi', exact: true }),
     ).toBeVisible();
   } finally {
     await context.close();

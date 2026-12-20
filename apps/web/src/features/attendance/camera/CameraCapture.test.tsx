@@ -109,18 +109,18 @@ function mount(
 }
 const captureButton = () =>
   screen.getByRole<HTMLButtonElement>('button', { name: 'Ambil foto' });
-async function cameraReady() {
+async function cameraReady(withFix = true) {
   const video = screen.getByLabelText('Pratinjau kamera');
   await waitFor(() =>
     expect((video as HTMLVideoElement).srcObject).toBeTruthy(),
   );
   expect(captureButton().disabled).toBe(true);
   fireEvent(video, new Event('loadeddata'));
-  expect(captureButton().disabled).toBe(false);
+  if (withFix && fixes.length) act(() => fixes.at(-1)!(fix(-6.2, 106.8)));
 }
 async function takePhoto(withLocation = true) {
-  await cameraReady();
-  if (withLocation && fixes.length) act(() => fixes.at(-1)!(fix(-6.2, 106.8)));
+  await cameraReady(withLocation);
+  expect(captureButton().disabled).toBe(false);
   await userEvent.click(captureButton());
   await screen.findByRole('img', { name: 'Foto yang akan dikirim' });
 }
@@ -136,17 +136,13 @@ function sent(call: unknown[]) {
 }
 
 describe('CameraCapture', () => {
-  it('cannot send a photo without a location fix', async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
+  it('keeps the shutter locked until a location fix arrives', async () => {
     mount();
-    await takePhoto(false);
-    const send = screen.getByRole<HTMLButtonElement>('button', {
-      name: 'Kirim',
-    });
-    expect(send.disabled).toBe(true);
-    await userEvent.click(send);
-    expect(fetchMock).not.toHaveBeenCalled();
+    await cameraReady(false);
+    expect(screen.getByRole('status').textContent).toBe('Mencari lokasi…');
+    expect(captureButton().disabled).toBe(true);
+    act(() => fixes[0]!(fix(-6.2, 106.8)));
+    expect(captureButton().disabled).toBe(false);
   });
 
   it('explains denied location and requests it again', async () => {
@@ -258,13 +254,14 @@ describe('CameraCapture', () => {
     expect(second!.key).toBe(first!.key);
   });
 
-  it('requires a retake with a fresh location when the first shot has no fix', async () => {
+  it('requires a retake with a fresh location when the fix went stale before the shot', async () => {
     allowLocation();
     const fetchMock = vi.fn(() =>
       Promise.resolve(new Response(JSON.stringify(receipt), { status: 201 })),
     );
     vi.stubGlobal('fetch', fetchMock);
     const { onClose } = mount();
+    act(() => fixes[0]!({ ...fix(1, 1), timestamp: Date.now() - 31_000 }));
     await takePhoto(false);
     expect(
       screen.getByRole<HTMLButtonElement>('button', { name: 'Kirim' }).disabled,
@@ -273,8 +270,6 @@ describe('CameraCapture', () => {
       screen.getByRole('dialog', { name: 'Periksa foto' }).textContent,
     ).toContain('Lokasi tidak tersedia');
     await userEvent.click(screen.getByRole('button', { name: 'Ambil ulang' }));
-    expect(fixes).toHaveLength(2);
-    act(() => fixes[1]!(fix(-6.2, 106.8)));
     // The first request answering late must not replace the retake's location.
     act(() => fixes[0]!(fix(1, 1)));
     await takePhoto();
@@ -285,7 +280,7 @@ describe('CameraCapture', () => {
     ).toMatchObject({ latitude: -6.2, longitude: 106.8 });
   });
 
-  it('requests location again after a shutter failure while locating', async () => {
+  it('requests location again after a shutter failure', async () => {
     allowLocation();
     const { onClose } = mount();
     await cameraReady();

@@ -288,7 +288,8 @@ export function CameraCapture({
             />
             <Button
               className="w-full"
-              disabled={!camera.ready}
+              // Location is required, so a shot without a fix could never be sent.
+              disabled={!camera.ready || locator.status !== 'ready'}
               onClick={() => void capture()}
             >
               <Camera size={18} aria-hidden="true" />
