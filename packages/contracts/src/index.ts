@@ -56,6 +56,7 @@ export interface MonitoringTodayRow extends EligibleEmployee {
   checkOutAt: string | null;
   durationSeconds: number | null;
   evidence: ('CHECK_IN' | 'CHECK_OUT')[];
+  expiredEvidence: ('CHECK_IN' | 'CHECK_OUT')[];
 }
 
 export interface MonitoringTodayResponse extends Paginated<MonitoringTodayRow> {
@@ -71,6 +72,7 @@ export interface AttendanceHistoryItem extends AttendanceToday {
   attendanceId: string;
   checkInAt: string;
   evidence: ('CHECK_IN' | 'CHECK_OUT')[];
+  expiredEvidence: ('CHECK_IN' | 'CHECK_OUT')[];
 }
 
 export interface AttendanceHistoryResponse extends Paginated<AttendanceHistoryItem> {
@@ -135,6 +137,7 @@ export interface AttendanceRecord {
   checkOutAt: string | null;
   durationSeconds: number | null;
   evidence: ('CHECK_IN' | 'CHECK_OUT')[];
+  expiredEvidence: ('CHECK_IN' | 'CHECK_OUT')[];
   employee: {
     employeeId: string;
     nik: string;

@@ -492,6 +492,7 @@ describe('gateway attendance routes', () => {
           checkOutAt: null,
           durationSeconds: null,
           evidence: [],
+          expiredEvidence: [],
         },
       ],
     });
@@ -514,6 +515,7 @@ describe('gateway attendance routes', () => {
       checkOutAt: null,
       durationSeconds: null,
       evidence: ['CHECK_IN'],
+      expiredEvidence: [],
     };
     reply.body = { workDate: '2026-12-18', rows: [row] };
     expect(

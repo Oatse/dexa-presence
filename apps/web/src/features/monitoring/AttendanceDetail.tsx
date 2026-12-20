@@ -85,6 +85,7 @@ export function AttendanceDetail({
           </dl>
           <EvidenceButtons
             evidence={record.data.evidence}
+            expired={record.data.expiredEvidence}
             onSelect={setPhoto}
           />
           <section

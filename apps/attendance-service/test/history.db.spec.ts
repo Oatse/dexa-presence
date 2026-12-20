@@ -183,6 +183,7 @@ suite('personal history on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
         checkOutAt: current.checkOutAt,
         durationSeconds: 30600,
         evidence: ['CHECK_IN'],
+        expiredEvidence: ['CHECK_OUT'],
       },
       {
         attendanceId: past.id,
@@ -192,6 +193,7 @@ suite('personal history on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
         checkOutAt: null,
         durationSeconds: null,
         evidence: [],
+        expiredEvidence: [],
       },
     ]);
     expect(result.meta).toEqual({

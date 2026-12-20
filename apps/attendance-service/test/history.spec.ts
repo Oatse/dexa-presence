@@ -82,7 +82,7 @@ it('derives past incomplete state, duration and evidence without leaking persist
     workDate: new Date('2026-12-17'),
     checkInAt: new Date('2026-12-17T01:00:00Z'),
     checkOutAt: null,
-    evidences: [],
+    evidences: [{ type: 'CHECK_IN', deletedAt: new Date('2026-12-18') }],
   };
   const finished = {
     ...past,
@@ -90,7 +90,10 @@ it('derives past incomplete state, duration and evidence without leaking persist
     workDate: new Date('2026-12-18'),
     checkInAt: new Date('2026-12-18T01:00:00Z'),
     checkOutAt: new Date('2026-12-18T09:30:00Z'),
-    evidences: [{ type: 'CHECK_IN' }, { type: 'CHECK_OUT' }],
+    evidences: [
+      { type: 'CHECK_IN', deletedAt: null },
+      { type: 'CHECK_OUT', deletedAt: null },
+    ],
   };
   const prisma = {
     attendance: { count: jest.fn(), findMany: jest.fn() },
@@ -110,6 +113,7 @@ it('derives past incomplete state, duration and evidence without leaking persist
       checkOutAt: finished.checkOutAt,
       durationSeconds: 30600,
       evidence: ['CHECK_IN', 'CHECK_OUT'],
+      expiredEvidence: [],
     },
     {
       attendanceId: 'past',
@@ -119,6 +123,7 @@ it('derives past incomplete state, duration and evidence without leaking persist
       checkOutAt: null,
       durationSeconds: null,
       evidence: [],
+      expiredEvidence: ['CHECK_IN'],
     },
   ]);
 });

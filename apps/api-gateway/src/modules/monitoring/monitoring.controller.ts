@@ -110,6 +110,10 @@ export class MonitoringController {
                 type: 'array',
                 items: { type: 'string', enum: ['CHECK_IN', 'CHECK_OUT'] },
               },
+              expiredEvidence: {
+                type: 'array',
+                items: { type: 'string', enum: ['CHECK_IN', 'CHECK_OUT'] },
+              },
             },
           },
         },
@@ -280,6 +284,7 @@ export class MonitoringController {
             checkOutAt: null,
             durationSeconds: null,
             evidence: [],
+            expiredEvidence: [],
           }),
         })),
       );

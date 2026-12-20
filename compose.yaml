@@ -114,6 +114,7 @@ services:
     environment:
       PORT: '3002'
       PHOTO_DIR: /var/lib/dexa/photos
+      PHOTO_RETENTION_DAYS: ${PHOTO_RETENTION_DAYS:-90}
       ATTENDANCE_INTERNAL_SECRET: ${ATTENDANCE_INTERNAL_SECRET:?}
       DATABASE_URL: mysql://${ATTENDANCE_DB_USER:?}:${ATTENDANCE_DB_PASSWORD:?}@mysql:3306/attendance_db
     depends_on:

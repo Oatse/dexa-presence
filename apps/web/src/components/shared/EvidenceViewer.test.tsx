@@ -20,6 +20,7 @@ const detail: AttendanceDetail = {
   checkOutAt: '2026-12-17T11:02:47.000Z',
   durationSeconds: 35867,
   evidence: ['CHECK_IN', 'CHECK_OUT'],
+  expiredEvidence: [],
   employee: {
     employeeId: 'employee',
     nik: 'EMP-000002',

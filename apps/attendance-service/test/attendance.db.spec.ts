@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConflictException } from '@nestjs/common';
 import sharp from 'sharp';
+import type { PinoLogger } from 'nestjs-pino';
+import { PhotoRetentionService } from '../src/modules/attendance/photo-retention.service';
+import { HistoryService } from '../src/modules/attendance/history.service';
 import type { Prisma } from '../src/generated/prisma/client';
 import { RecordsService } from '../src/modules/attendance/records.service';
 import {
@@ -115,6 +118,89 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
     altitudeM: null,
     deviceCapturedAt: null,
   };
+
+  it('V13 expires photos and location while preserving attendance, replay and expired evidence reporting', async () => {
+    const key = randomUUID();
+    const receipt = await checkIn(todayMorning, key);
+    await checkOut();
+    const attendance = await onlyRow();
+    const original = await prisma.attendanceEvidence.findUniqueOrThrow({
+      where: { idempotencyKey: key },
+    });
+    const expiredAt = new Date(todayMorning.getTime() - 91 * 86_400_000);
+    await prisma.attendanceEvidence.update({
+      where: { id: original.id },
+      data: { createdAt: expiredAt },
+    });
+    // Simulate an interruption after object deletion but before the row was marked.
+    await photos.remove(original.storageKey);
+    const retention = new PhotoRetentionService(
+      prisma,
+      photos,
+      () => clock,
+      90,
+      { warn: jest.fn(), error: jest.fn() } as unknown as PinoLogger,
+    );
+    await retention.run();
+    const expired = await prisma.attendanceEvidence.findUniqueOrThrow({
+      where: { id: original.id },
+    });
+    expect(expired).toMatchObject({
+      deletedAt: clock,
+      latitude: null,
+      longitude: null,
+      accuracyM: null,
+      altitudeM: null,
+      deviceCapturedAt: null,
+      fileHash: null,
+      requestHash: original.requestHash,
+      idempotencyKey: key,
+      storageKey: original.storageKey,
+    });
+    await retention.run();
+    expect(
+      await prisma.attendanceEvidence.findUniqueOrThrow({
+        where: { id: original.id },
+      }),
+    ).toEqual(expired);
+    expect(await onlyRow()).toEqual(attendance);
+    expect(await checkIn(todayEvening, key)).toEqual(receipt);
+    expect(await prisma.attendanceEvidence.count()).toBe(2);
+    expect(await files()).toHaveLength(1);
+    await expect(photos.read(original.storageKey)).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+    const records = new RecordsService(prisma, () => clock);
+    const history = new HistoryService(prisma, () => clock);
+    for (const row of [
+      (await records.list({}, {})).data[0],
+      (await history.history(employeeId, {})).data[0],
+      (await service.todayBatch([employeeId])).rows[0],
+    ])
+      expect(row).toMatchObject({
+        evidence: ['CHECK_OUT'],
+        expiredEvidence: ['CHECK_IN'],
+      });
+    expect(
+      await records.detail(attendance.id, employeeId, 'EMPLOYEE'),
+    ).toMatchObject({
+      evidence: ['CHECK_OUT'],
+      expiredEvidence: ['CHECK_IN'],
+      checkInLocation: null,
+      checkOutLocation: location,
+    });
+    const recent = await prisma.attendanceEvidence.findFirstOrThrow({
+      where: { type: 'CHECK_OUT' },
+    });
+    expect(recent.deletedAt).toBeNull();
+    expect(recent.fileHash).not.toBeNull();
+    await expect(photos.read(recent.storageKey)).resolves.toBeInstanceOf(
+      Buffer,
+    );
+    await expect(
+      service.evidence(attendance.id, 'CHECK_IN', employeeId, 'EMPLOYEE'),
+    ).rejects.toMatchObject({ status: 404 });
+  });
 
   it('stores separate locations atomically and returns them only in authorized detail, hiding legacy and expired metadata', async () => {
     const records = new RecordsService(prisma, () => clock);
@@ -769,6 +855,7 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
           checkOutAt: null,
           durationSeconds: null,
           evidence: ['CHECK_IN'],
+          expiredEvidence: [],
         },
       ],
     });
@@ -780,9 +867,10 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
       where: { attendanceId: current.attendanceId },
       data: { deletedAt: todayMorning },
     });
-    expect((await service.todayBatch([employeeId])).rows[0]!.evidence).toEqual(
-      [],
-    );
+    expect((await service.todayBatch([employeeId])).rows[0]).toMatchObject({
+      evidence: [],
+      expiredEvidence: ['CHECK_IN'],
+    });
   });
 
   it('serves photo bytes to owner or HR and hides other owners, missing and deleted evidence', async () => {

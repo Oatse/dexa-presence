@@ -163,6 +163,33 @@ describe('Swagger configuration', () => {
         checkOutLocation: { nullable: true },
       },
     });
+    for (const dto of ['AttendanceRecordDto', 'AttendanceDetailDto'])
+      expect(document.components?.schemas?.[dto]).toMatchObject({
+        required: expect.arrayContaining([
+          'evidence',
+          'expiredEvidence',
+        ]) as string[],
+        properties: {
+          expiredEvidence: {
+            type: 'array',
+            items: { type: 'string', enum: ['CHECK_IN', 'CHECK_OUT'] },
+          },
+        },
+      });
+    for (const path of ['/api/v1/attendances/me', '/api/v1/monitoring/today'])
+      expect(document.paths[path]!.get!.responses['200']).toHaveProperty(
+        'content.application/json.schema.properties.data.items.properties.expiredEvidence',
+        {
+          type: 'array',
+          items: { type: 'string', enum: ['CHECK_IN', 'CHECK_OUT'] },
+        },
+      );
+    expect(
+      document.paths['/api/v1/attendances']!.get!.responses['200'],
+    ).toHaveProperty(
+      'content.application/json.schema.properties.data.items.$ref',
+      '#/components/schemas/AttendanceRecordDto',
+    );
     expect(document.components?.schemas?.AttendanceLocationDto).toMatchObject({
       required: [
         'latitude',

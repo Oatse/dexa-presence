@@ -8,7 +8,12 @@ import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma.service';
 import { isUUID } from '../../common/uuid';
 import { CLOCK, type Clock } from './attendance.service';
-import { durationSeconds, status, workDate } from './attendance.rules';
+import {
+  durationSeconds,
+  evidenceTypes,
+  status,
+  workDate,
+} from './attendance.rules';
 import {
   attendanceOrder,
   historyRange,
@@ -17,7 +22,7 @@ import {
 
 const invalid = () => new BadRequestException({ code: 'VALIDATION_FAILED' });
 const include = {
-  evidences: { where: { deletedAt: null }, select: { type: true } },
+  evidences: { select: { type: true, deletedAt: true } },
 } as const;
 type Row = Prisma.AttendanceGetPayload<{ include: typeof include }>;
 function record(row: Row, today: string) {
@@ -30,7 +35,7 @@ function record(row: Row, today: string) {
     checkInAt: row.checkInAt,
     checkOutAt: row.checkOutAt,
     durationSeconds: durationSeconds({ ...row, workDate: date }),
-    evidence: row.evidences.map((item) => item.type),
+    ...evidenceTypes(row.evidences),
   };
 }
 
@@ -120,9 +125,9 @@ export class RecordsService {
       where: { id, ...(role === 'HR_ADMIN' ? {} : { employeeId: actor }) },
       include: {
         evidences: {
-          where: { deletedAt: null },
           select: {
             type: true,
+            deletedAt: true,
             latitude: true,
             longitude: true,
             accuracyM: true,
@@ -134,7 +139,9 @@ export class RecordsService {
     });
     if (!row) throw new NotFoundException({ code: 'NOT_FOUND' });
     const location = (type: 'CHECK_IN' | 'CHECK_OUT') => {
-      const evidence = row.evidences.find((item) => item.type === type);
+      const evidence = row.evidences.find(
+        (item) => item.type === type && item.deletedAt === null,
+      );
       if (
         !evidence ||
         evidence.latitude === null ||

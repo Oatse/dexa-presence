@@ -148,3 +148,31 @@ it('keeps an empty employee filter in both SQL queries', async () => {
     expect.objectContaining({ where: count.mock.calls[0]![0].where }),
   );
 });
+
+it('reports expired evidence while concealing any remaining location metadata', async () => {
+  const { service, findFirst } = setup();
+  const toNumber = jest.fn(() => 1);
+  findFirst.mockResolvedValue({
+    id,
+    employeeId: id,
+    workDate: new Date('2026-12-17'),
+    checkInAt: new Date('2026-12-17T01:00:00Z'),
+    checkOutAt: null,
+    evidences: [
+      {
+        type: 'CHECK_IN',
+        deletedAt: new Date('2026-12-18'),
+        latitude: { toNumber },
+        longitude: { toNumber },
+        accuracyM: { toNumber },
+      },
+    ],
+  });
+  expect(await service.detail(id, id, 'EMPLOYEE')).toMatchObject({
+    evidence: [],
+    expiredEvidence: ['CHECK_IN'],
+    checkInLocation: null,
+    checkOutLocation: null,
+  });
+  expect(toNumber).not.toHaveBeenCalled();
+});

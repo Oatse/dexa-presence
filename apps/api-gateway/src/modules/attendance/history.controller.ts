@@ -94,6 +94,7 @@ export class HistoryController {
               'checkOutAt',
               'durationSeconds',
               'evidence',
+              'expiredEvidence',
             ],
             properties: {
               attendanceId: { type: 'string', format: 'uuid' },
@@ -110,6 +111,10 @@ export class HistoryController {
               },
               durationSeconds: { type: 'integer', nullable: true },
               evidence: {
+                type: 'array',
+                items: { type: 'string', enum: ['CHECK_IN', 'CHECK_OUT'] },
+              },
+              expiredEvidence: {
                 type: 'array',
                 items: { type: 'string', enum: ['CHECK_IN', 'CHECK_OUT'] },
               },

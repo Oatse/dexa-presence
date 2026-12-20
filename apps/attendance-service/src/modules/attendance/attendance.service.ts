@@ -9,7 +9,13 @@ import {
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma.service';
 import { LocalPhotoStore } from '../storage/local-photo.store';
-import { durationSeconds, Session, status, workDate } from './attendance.rules';
+import {
+  durationSeconds,
+  evidenceTypes,
+  Session,
+  status,
+  workDate,
+} from './attendance.rules';
 import type { AttendanceLocation } from './location';
 import { normalizePhoto } from './photo';
 
@@ -221,7 +227,7 @@ export class AttendanceService {
     const rows = await this.prisma.attendance.findMany({
       where: { employeeId: { in: employeeIds }, workDate: dateColumn(today) },
       include: {
-        evidences: { where: { deletedAt: null }, select: { type: true } },
+        evidences: { select: { type: true, deletedAt: true } },
       },
     });
     return {
@@ -233,7 +239,7 @@ export class AttendanceService {
         checkInAt: row.checkInAt,
         checkOutAt: row.checkOutAt,
         durationSeconds: durationSeconds({ ...row, workDate: today }),
-        evidence: row.evidences.map((evidence) => evidence.type),
+        ...evidenceTypes(row.evidences),
       })),
     };
   }

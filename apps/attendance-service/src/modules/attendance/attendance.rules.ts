@@ -28,3 +28,13 @@ export function durationSeconds(row: Session): number | null {
     (row.checkOutAt.getTime() - row.checkInAt.getTime()) / 1000,
   );
 }
+
+type Evidence = { type: 'CHECK_IN' | 'CHECK_OUT'; deletedAt: Date | null };
+
+/** Splits stored evidence into photos still available and photos removed by retention. */
+export function evidenceTypes(evidences: Evidence[]) {
+  return {
+    evidence: evidences.filter((e) => !e.deletedAt).map((e) => e.type),
+    expiredEvidence: evidences.filter((e) => e.deletedAt).map((e) => e.type),
+  };
+}

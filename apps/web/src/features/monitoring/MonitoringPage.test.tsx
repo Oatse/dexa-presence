@@ -28,6 +28,7 @@ const row: MonitoringTodayRow = {
   checkOutAt: null,
   durationSeconds: null,
   evidence: ['CHECK_IN'],
+  expiredEvidence: [],
 };
 const response: MonitoringTodayResponse = {
   data: [
@@ -40,6 +41,7 @@ const response: MonitoringTodayResponse = {
       status: 'BELUM_ABSEN',
       checkInAt: null,
       evidence: [],
+      expiredEvidence: [],
     },
     {
       ...row,
@@ -48,6 +50,7 @@ const response: MonitoringTodayResponse = {
       status: 'SELESAI',
       checkOutAt: '2026-12-18T10:30:00.000Z',
       evidence: ['CHECK_IN', 'CHECK_OUT'],
+      expiredEvidence: [],
     },
   ],
   workDate: '2026-12-18',
@@ -71,6 +74,7 @@ const record: AttendanceRecord = {
   checkOutAt: null,
   durationSeconds: null,
   evidence: ['CHECK_IN'],
+  expiredEvidence: [],
   employee: {
     employeeId: row.employeeId,
     nik: row.nik,
@@ -461,6 +465,39 @@ it('history timeout is an outage, not an empty range', async () => {
     await screen.findByText('Data absensi sedang tidak tersedia'),
   ).toBeTruthy();
   expect(screen.queryByText('Tidak ada absensi pada rentang ini.')).toBeNull();
+});
+
+it('explains expired evidence in HR detail without offering a location map', async () => {
+  mockApi((url) =>
+    new URL(url, 'http://localhost').pathname ===
+    '/api/v1/attendances/attendance'
+      ? new Response(
+          JSON.stringify({
+            ...record,
+            evidence: [],
+            expiredEvidence: ['CHECK_IN'],
+            checkInLocation: null,
+            checkOutLocation: null,
+          }),
+        )
+      : undefined,
+  );
+  show('/monitoring?tab=riwayat');
+  const table = await screen.findByRole('table');
+  await userEvent.click(within(table).getByRole('button', { name: 'Detail' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Detail absensi' });
+  expect(
+    await within(dialog).findByText(
+      'Foto masuk dihapus (masa simpan berakhir)',
+    ),
+  ).toBeTruthy();
+  expect(within(dialog).getByText('Lokasi tidak tersedia')).toBeTruthy();
+  expect(
+    within(dialog).queryByRole('button', { name: 'Lihat di peta' }),
+  ).toBeNull();
+  expect(
+    within(dialog).queryByRole('link', { name: /OpenStreetMap/ }),
+  ).toBeNull();
 });
 
 it('extracts the same identity from today and inactive history without changing attendance status', () => {

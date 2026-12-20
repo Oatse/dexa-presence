@@ -2,7 +2,12 @@ import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma.service';
 import { CLOCK, type Clock } from './attendance.service';
-import { durationSeconds, status, workDate } from './attendance.rules';
+import {
+  durationSeconds,
+  evidenceTypes,
+  status,
+  workDate,
+} from './attendance.rules';
 
 export type HistoryQuery = {
   page?: unknown;
@@ -93,7 +98,7 @@ export class HistoryService {
         skip: (page - 1) * limit,
         take: limit,
         include: {
-          evidences: { where: { deletedAt: null }, select: { type: true } },
+          evidences: { select: { type: true, deletedAt: true } },
         },
       }),
     ]);
@@ -110,7 +115,7 @@ export class HistoryService {
           checkInAt: row.checkInAt,
           checkOutAt: row.checkOutAt,
           durationSeconds: durationSeconds(session),
-          evidence: row.evidences.map((item) => item.type),
+          ...evidenceTypes(row.evidences),
         };
       }),
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },

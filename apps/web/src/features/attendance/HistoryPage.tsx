@@ -170,6 +170,7 @@ export function HistoryPage() {
                     <td>
                       <EvidenceButtons
                         evidence={row.evidence}
+                        expired={row.expiredEvidence}
                         size="sm"
                         onSelect={(type) => setSelected({ row, type })}
                       />
@@ -207,6 +208,7 @@ export function HistoryPage() {
                     </dl>
                     <EvidenceButtons
                       evidence={row.evidence}
+                      expired={row.expiredEvidence}
                       onSelect={(type) => setSelected({ row, type })}
                     />
                   </Card>

@@ -11,9 +11,11 @@ import {
 import { isUUID } from 'class-validator';
 import {
   ApiCookieAuth,
+  ApiExtraModels,
   ApiOkResponse,
   ApiQuery,
   ApiTags,
+  getSchemaPath,
 } from '@nestjs/swagger';
 import type {
   AttendanceRecord,
@@ -21,7 +23,7 @@ import type {
   AttendanceRecordsResponse,
   Paginated,
 } from '@dexa/contracts';
-import { AttendanceDetailDto } from './attendance.dto';
+import { AttendanceDetailDto, AttendanceRecordDto } from './attendance.dto';
 import { InternalClient } from '../../clients/internal.client';
 import type { AuthRequest } from '../../common/session.guard';
 import { problem } from '../../common/problem.dto';
@@ -33,6 +35,7 @@ type InternalRecord = Omit<AttendanceRecord, 'employee'> & {
 };
 
 @ApiTags('Attendance')
+@ApiExtraModels(AttendanceRecordDto)
 @ApiCookieAuth('dp_session')
 @problem(400, 'VALIDATION_FAILED')
 @problem(401, 'UNAUTHENTICATED')
@@ -72,6 +75,34 @@ export class RecordsController {
   @ApiOkResponse({
     description:
       'Submitted attendance including inactive employees, using current directory data.',
+    schema: {
+      type: 'object',
+      required: ['data', 'meta', 'range'],
+      properties: {
+        data: {
+          type: 'array',
+          items: { $ref: getSchemaPath(AttendanceRecordDto) },
+        },
+        meta: {
+          type: 'object',
+          required: ['page', 'limit', 'total', 'totalPages'],
+          properties: Object.fromEntries(
+            ['page', 'limit', 'total', 'totalPages'].map((key) => [
+              key,
+              { type: 'integer' },
+            ]),
+          ),
+        },
+        range: {
+          type: 'object',
+          required: ['from', 'to'],
+          properties: {
+            from: { type: 'string', format: 'date' },
+            to: { type: 'string', format: 'date' },
+          },
+        },
+      },
+    },
   })
   async list(
     @Req() req: AuthRequest,

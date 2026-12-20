@@ -5,14 +5,16 @@ type EvidenceType = 'CHECK_IN' | 'CHECK_OUT';
 
 export function EvidenceButtons({
   evidence,
+  expired,
   onSelect,
   size = 'md',
 }: {
   evidence: EvidenceType[];
+  expired: EvidenceType[];
   onSelect: (type: EvidenceType) => void;
   size?: 'sm' | 'md';
 }) {
-  return evidence.length ? (
+  return evidence.length || expired.length ? (
     <div className="flex flex-wrap gap-2">
       {evidence.map((type) => (
         <Button
@@ -24,6 +26,12 @@ export function EvidenceButtons({
           <ImageIcon size={15} aria-hidden="true" />
           {type === 'CHECK_IN' ? 'Foto masuk' : 'Foto pulang'}
         </Button>
+      ))}
+      {expired.map((type) => (
+        <span key={type} className="text-sm text-muted">
+          {type === 'CHECK_IN' ? 'Foto masuk' : 'Foto pulang'} dihapus (masa
+          simpan berakhir)
+        </span>
       ))}
     </div>
   ) : (

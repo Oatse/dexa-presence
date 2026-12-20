@@ -12,7 +12,11 @@ import {
 import { APP_GUARD } from '@nestjs/core';
 import { raw } from 'express';
 import { LoggerModule } from 'nestjs-pino';
-import { requireEnv } from './common/config';
+import { photoRetentionDays, requireEnv } from './common/config';
+import {
+  PHOTO_RETENTION_DAYS,
+  PhotoRetentionService,
+} from './modules/attendance/photo-retention.service';
 import { InternalTokenGuard } from './common/internal-token.guard';
 import { logging } from './common/logging';
 import { AttendanceController } from './modules/attendance/attendance.controller';
@@ -45,6 +49,8 @@ export class AppModule implements NestModule {
         HistoryService,
         RecordsService,
         LocalPhotoStore,
+        PhotoRetentionService,
+        { provide: PHOTO_RETENTION_DAYS, useValue: photoRetentionDays() },
         { provide: CLOCK, useValue: () => new Date() },
         {
           provide: 'INTERNAL_SECRET',

@@ -3,6 +3,7 @@ import type {
   AttendanceStatus,
   AttendanceLocation,
   AttendanceDetail,
+  AttendanceRecord,
   AttendanceToday,
   CheckInReceipt,
   CheckOutReceipt,
@@ -82,7 +83,7 @@ export class AttendanceLocationDto implements AttendanceLocation {
   deviceCapturedAt!: string | null;
 }
 
-export class AttendanceDetailDto implements AttendanceDetail {
+export class AttendanceRecordDto implements AttendanceRecord {
   @ApiProperty({
     format: 'uuid',
     example: '00000000-0000-4000-8000-0000000000a1',
@@ -107,6 +108,9 @@ export class AttendanceDetailDto implements AttendanceDetail {
   @ApiProperty({ type: [String], enum: ['CHECK_IN', 'CHECK_OUT'] })
   evidence!: AttendanceDetail['evidence'];
 
+  @ApiProperty({ type: [String], enum: ['CHECK_IN', 'CHECK_OUT'] })
+  expiredEvidence!: AttendanceDetail['expiredEvidence'];
+
   @ApiProperty({
     type: 'object',
     required: ['employeeId', 'nik', 'fullName', 'department', 'status'],
@@ -119,7 +123,12 @@ export class AttendanceDetailDto implements AttendanceDetail {
     },
   })
   employee!: AttendanceDetail['employee'];
+}
 
+export class AttendanceDetailDto
+  extends AttendanceRecordDto
+  implements AttendanceDetail
+{
   @ApiProperty({
     type: AttendanceLocationDto,
     nullable: true,

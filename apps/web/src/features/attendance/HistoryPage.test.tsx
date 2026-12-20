@@ -17,6 +17,7 @@ const response: AttendanceHistoryResponse = {
       checkOutAt: '2026-12-17T09:30:00Z',
       durationSeconds: 30600,
       evidence: ['CHECK_IN', 'CHECK_OUT'],
+      expiredEvidence: [],
     },
     {
       attendanceId: 'open',
@@ -26,6 +27,7 @@ const response: AttendanceHistoryResponse = {
       checkOutAt: null,
       durationSeconds: null,
       evidence: [],
+      expiredEvidence: [],
     },
   ],
   meta: { page: 2, limit: 10, total: 12, totalPages: 2 },

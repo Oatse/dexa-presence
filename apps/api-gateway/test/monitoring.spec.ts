@@ -63,6 +63,7 @@ function setup() {
             checkOutAt: null,
             durationSeconds: null,
             evidence: [],
+            expiredEvidence: [],
           })),
       }),
   );
@@ -171,6 +172,7 @@ it('sorts status in business order, keeps nulls last in both directions and brea
         checkOutAt: null,
         durationSeconds: null,
         evidence: [],
+        expiredEvidence: [],
       },
       ...[3, 4].map((n) => ({
         employeeId: id(n),
@@ -180,6 +182,7 @@ it('sorts status in business order, keeps nulls last in both directions and brea
         checkOutAt: `${workDate}T09:00:00Z`,
         durationSeconds: 28800,
         evidence: [],
+        expiredEvidence: [],
       })),
     ],
   });
@@ -283,6 +286,7 @@ const row = {
   checkOutAt: `${workDate}T09:00:00Z`,
   durationSeconds: 28800,
   evidence: [],
+  expiredEvidence: ['CHECK_IN'],
 };
 
 it('joins inactive history to current names with one directory batch', async () => {
@@ -314,6 +318,7 @@ it('joins inactive history to current names with one directory batch', async () 
       checkOutAt: row.checkOutAt,
       durationSeconds: 28800,
       evidence: [],
+      expiredEvidence: ['CHECK_IN'],
       employee,
     },
   ]);
@@ -427,3 +432,24 @@ it.each([new ServiceUnavailableException(), new GatewayTimeoutException()])(
     await expect(controller.detail(req, id(20))).rejects.toBe(error);
   },
 );
+
+it('preserves expired types through monitoring and history, and leaves absent evidence empty', async () => {
+  const { client, controller } = setup();
+  const batch = await client.attendance({ data: { employeeIds: [id(2)] } });
+  batch.rows[0]!.expiredEvidence = ['CHECK_IN'];
+  client.attendance.mockResolvedValue(batch);
+  const result = await controller.today(req, {});
+  expect(result.data.find((item) => item.employeeId === id(2))).toMatchObject({
+    evidence: [],
+    expiredEvidence: ['CHECK_IN'],
+  });
+  expect(result.data.find((item) => item.employeeId === id(1))).toMatchObject({
+    evidence: [],
+    expiredEvidence: [],
+  });
+  const response = { data: [{ evidence: [], expiredEvidence: ['CHECK_OUT'] }] };
+  const history = new HistoryController({
+    attendance: jest.fn().mockResolvedValue(response),
+  } as unknown as InternalClient);
+  expect(await history.history(req, {})).toEqual(response);
+});

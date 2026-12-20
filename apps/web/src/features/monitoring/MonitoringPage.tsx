@@ -190,6 +190,7 @@ export function MonitoringPage() {
     ) : row.attendanceId ? (
       <EvidenceButtons
         evidence={row.evidence}
+        expired={row.expiredEvidence}
         size={size}
         onSelect={(type) => setSelected({ row, type })}
       />
