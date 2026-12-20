@@ -12,6 +12,8 @@ Employees check in and out with a live photo, the server's time and their device
 
 ![An employee checks in: Beranda, camera, stamped review, then the working state](docs/images/checkin.gif)
 
+**[Watch the 85-second walkthrough](https://drive.google.com/file/d/1fxBqfOuJos7ZYQJPBez6ulvuKFONr5Ov/view?usp=sharing)**: an employee checks in, then HR reviews the records.
+
 [Features](#features) · [Quick start](#quick-start) · [Reviewer walkthrough](#reviewer-walkthrough) · [Architecture](#architecture) · [Security](#security) · [Testing](#testing)
 
 ## Features
