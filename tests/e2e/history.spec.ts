@@ -73,6 +73,7 @@ test('employee checks in with camera then views today and its protected photo in
   await page.getByRole('button', { name: 'Masuk', exact: true }).click();
   await page.getByRole('button', { name: 'Absen Masuk' }).click();
   await expect(page.getByLabel('Pratinjau kamera')).toBeVisible();
+  await expect(page.getByText('Lokasi ±20 m', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Ambil foto' }).click();
   await page.getByRole('button', { name: 'Kirim' }).click();
   await expect(page.getByText(/^Absen masuk tercatat pukul/)).toBeVisible();

@@ -56,10 +56,14 @@ export function CameraCapture({
   const [shot, setShot] = useState<Shot | null>(null);
   const [captureFailed, setCaptureFailed] = useState(false);
   const submit = useMutation({
-    mutationFn: ({ blob, key, location }: Shot) => {
+    mutationFn: ({
+      blob,
+      key,
+      location,
+    }: Shot & { location: AttendanceLocation }) => {
       const body = new FormData();
       body.append('photo', blob, 'absen.jpg');
-      if (location) body.append('location', JSON.stringify(location));
+      body.append('location', JSON.stringify(location));
       return api<AttendanceReceipt>(`/attendances/${action}`, {
         method: 'POST',
         body,
@@ -81,6 +85,7 @@ export function CameraCapture({
           'ALREADY_CHECKED_IN',
           'ALREADY_CHECKED_OUT',
           'NOT_CHECKED_IN',
+          'NOT_YET_JOINED',
         ].includes(error.code)
       ) {
         toast.error(errorMessage(error));
@@ -117,6 +122,7 @@ export function CameraCapture({
         location,
         takenAt,
       });
+      if (!location && locator.status === 'ready') request();
     } catch {
       setCaptureFailed(true);
       request();
@@ -208,6 +214,29 @@ export function CameraCapture({
             )
           )}
         </div>
+        {locator.status === 'unavailable' && (
+          <div className="space-y-2" role="alert">
+            <FormError
+              message={
+                locator.permissionDenied
+                  ? 'Akses lokasi ditolak. Izinkan lokasi di pengaturan browser untuk absen.'
+                  : 'Lokasi belum tersedia.'
+              }
+            />
+            <Button
+              variant="secondary"
+              disabled={submit.isPending}
+              onClick={request}
+            >
+              Coba lagi
+            </Button>
+          </div>
+        )}
+        {shot && !shot.location && (
+          <p className="text-sm text-secondary">
+            Ambil ulang foto setelah lokasi tersedia untuk mengirim absensi.
+          </p>
+        )}
         {camera.error ? (
           <div role="alert" className="space-y-3 text-sm">
             <FormError message={guidance[camera.error]} icon={CameraOff} />
@@ -233,8 +262,11 @@ export function CameraCapture({
                 Ambil ulang
               </Button>
               <Button
-                disabled={submit.isPending}
-                onClick={() => submit.mutate(shot)}
+                disabled={submit.isPending || !shot.location}
+                onClick={() => {
+                  if (shot.location)
+                    submit.mutate({ ...shot, location: shot.location });
+                }}
               >
                 <Send size={16} aria-hidden="true" />
                 {submit.isPending
@@ -263,8 +295,7 @@ export function CameraCapture({
               Ambil foto
             </Button>
             <p className="text-center text-xs text-muted">
-              Lokasi perangkat disertakan bila diizinkan; dapat dilihat Anda dan
-              HR.
+              Lokasi perangkat wajib untuk absen; dapat dilihat Anda dan HR.
             </p>
           </div>
         )}

@@ -2,6 +2,7 @@ export interface AuthResponse {
   employeeId: string;
   nik: string;
   fullName: string;
+  joinDate: string;
   role: AccountRole;
   mustChangePassword: boolean;
   csrfToken: string;

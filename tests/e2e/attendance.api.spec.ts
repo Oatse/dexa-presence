@@ -14,6 +14,7 @@ import {
   photoCount,
   expect,
   baseURL,
+  attendanceLocation,
   login,
   actor,
   problem,
@@ -39,7 +40,7 @@ async function signIn(
     buffer: Buffer,
     key: string = randomUUID(),
     action = 'check-in',
-    location?: string,
+    location: string | null = attendanceLocation,
   ) =>
     request.post(`/api/v1/attendances/${action}`, {
       headers: {
@@ -48,11 +49,28 @@ async function signIn(
         'Idempotency-Key': key,
       },
       multipart: {
-        ...(location === undefined ? {} : { location }),
+        ...(location === null ? {} : { location }),
         photo: { name: 'photo.jpg', mimeType: 'image/jpeg', buffer },
       },
     });
 }
+
+test('rejects check-in without device location before recording attendance', async ({
+  request,
+}) => {
+  const submit = await signIn(request);
+  await problem(
+    await submit(synthetic, randomUUID(), 'check-in', null),
+    400,
+    'LOCATION_REQUIRED',
+  );
+  expect(photoCount()).toBe(0);
+  const today = await request.get('/api/v1/attendances/me/today');
+  expect(await today.json()).toMatchObject({
+    status: 'BELUM_ABSEN',
+    checkInAt: null,
+  });
+});
 
 test('check-in stores one photo, replays the same key and rejects reuse', async ({
   request,
@@ -192,7 +210,7 @@ test('checkout requires check-in, stores evidence and replays the original recei
   });
 });
 
-test('optional locations survive both HTTP hops and replay only canonical metadata, with owner/HR detail privacy', async ({
+test('required locations survive both HTTP hops and replay only canonical metadata, with owner/HR detail privacy', async ({
   request,
   playwright,
 }) => {

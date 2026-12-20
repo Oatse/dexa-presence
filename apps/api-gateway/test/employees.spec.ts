@@ -20,6 +20,7 @@ const actor: AuthResponse = {
   employeeId: '00000000-0000-4000-8000-000000000004',
   nik: 'EMP-000002',
   fullName: 'Synthetic Employee',
+  joinDate: '2020-01-01',
   role: 'EMPLOYEE',
   mustChangePassword: false,
   csrfToken: csrf,

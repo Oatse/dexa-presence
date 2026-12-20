@@ -94,11 +94,14 @@ export function PersonalHistory({ className = '' }: { className?: string }) {
   );
 }
 
-export function RecentHistory() {
+export function RecentHistory({ className = '' }: { className?: string }) {
   const history = usePersonalHistory();
   const rows = history.data?.data ?? [];
   return (
-    <Card aria-labelledby="recent-history-title" className="bento-cell">
+    <Card
+      aria-labelledby="recent-history-title"
+      className={`bento-cell ${className}`}
+    >
       <div className="bento-header">
         <h2 id="recent-history-title">Riwayat terbaru</h2>
         <Link
@@ -150,7 +153,7 @@ export function RecentHistory() {
   );
 }
 
-export function OfficeToday() {
+export function OfficeToday({ className = '' }: { className?: string }) {
   const summary = useQuery({
     queryKey: ['monitoring', 'summary', '', ''],
     queryFn: ({ signal }) =>
@@ -158,7 +161,10 @@ export function OfficeToday() {
     refetchOnWindowFocus: 'always',
   });
   return (
-    <Card aria-labelledby="office-today-title" className="bento-cell">
+    <Card
+      aria-labelledby="office-today-title"
+      className={`bento-cell ${className}`}
+    >
       <div className="bento-header">
         <h2 id="office-today-title">Hari ini di kantor</h2>
         <Link

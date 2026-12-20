@@ -22,6 +22,7 @@ let drawImage: ReturnType<typeof vi.fn>;
 let blobs: number;
 let fixes: ((position: GeolocationPosition) => void)[];
 let clearWatch: ReturnType<typeof vi.fn>;
+let failures: PositionErrorCallback[];
 
 const fix = (latitude: number, longitude: number) =>
   ({
@@ -31,8 +32,13 @@ const fix = (latitude: number, longitude: number) =>
 function allowLocation() {
   Object.defineProperty(navigator, 'geolocation', {
     value: {
-      watchPosition: (success: (position: GeolocationPosition) => void) =>
-        fixes.push(success),
+      watchPosition: (
+        success: (position: GeolocationPosition) => void,
+        failure: PositionErrorCallback,
+      ) => {
+        failures.push(failure);
+        return fixes.push(success);
+      },
       clearWatch,
     },
     configurable: true,
@@ -49,12 +55,9 @@ beforeEach(() => {
   tracks = [];
   blobs = 0;
   fixes = [];
+  failures = [];
   clearWatch = vi.fn();
-  // Most journeys run without location, as when permission is denied.
-  Object.defineProperty(navigator, 'geolocation', {
-    value: undefined,
-    configurable: true,
-  });
+  allowLocation();
   getUserMedia = vi.fn(() => Promise.resolve(stream()));
   drawImage = vi.fn();
   Object.defineProperty(window, 'isSecureContext', {
@@ -115,8 +118,9 @@ async function cameraReady() {
   fireEvent(video, new Event('loadeddata'));
   expect(captureButton().disabled).toBe(false);
 }
-async function takePhoto() {
+async function takePhoto(withLocation = true) {
   await cameraReady();
+  if (withLocation && fixes.length) act(() => fixes.at(-1)!(fix(-6.2, 106.8)));
   await userEvent.click(captureButton());
   await screen.findByRole('img', { name: 'Foto yang akan dikirim' });
 }
@@ -132,6 +136,50 @@ function sent(call: unknown[]) {
 }
 
 describe('CameraCapture', () => {
+  it('cannot send a photo without a location fix', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    mount();
+    await takePhoto(false);
+    const send = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Kirim',
+    });
+    expect(send.disabled).toBe(true);
+    await userEvent.click(send);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('explains denied location and requests it again', async () => {
+    mount();
+    act(() => failures[0]!({ code: 1 } as GeolocationPositionError));
+    expect(
+      screen.getByText(
+        'Akses lokasi ditolak. Izinkan lokasi di pengaturan browser untuk absen.',
+      ),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Coba lagi' }));
+    expect(fixes).toHaveLength(2);
+    expect(screen.getByRole('status').textContent).toBe('Mencari lokasi…');
+    await takePhoto();
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Kirim' }).disabled,
+    ).toBe(false);
+  });
+
+  it('explains unavailable location and rejects a stale fix at capture', async () => {
+    mount();
+    act(() => failures[0]!({ code: 2 } as GeolocationPositionError));
+    expect(screen.getByText('Lokasi belum tersedia.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Coba lagi' }));
+    act(() =>
+      fixes[1]!({ ...fix(-6.2, 106.8), timestamp: Date.now() - 31_000 }),
+    );
+    await takePhoto(false);
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Kirim' }).disabled,
+    ).toBe(true);
+  });
+
   it('captures unmirrored at 1280px, retakes with a new stream, then confirms', async () => {
     const fetchMock = vi.fn(() =>
       Promise.resolve(new Response(JSON.stringify(receipt), { status: 201 })),
@@ -160,7 +208,10 @@ describe('CameraCapture', () => {
     expect(request.path).toBe('/api/v1/attendances/check-in');
     expect(request.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(await request.photo.text()).toBe('jpeg-2');
-    expect(request.location).toBeNull();
+    expect(JSON.parse(request.location as string)).toMatchObject({
+      latitude: -6.2,
+      longitude: 106.8,
+    });
   });
 
   it('stamps the review and sends the location frozen at the shutter, unchanged on retry', async () => {
@@ -180,7 +231,7 @@ describe('CameraCapture', () => {
     expect(screen.getByRole('status').textContent).toBe('Mencari lokasi…');
     act(() => fixes[0]!(fix(-6.255011, 106.799087)));
     expect(screen.getByRole('status').textContent).toBe('Lokasi ±12 m');
-    await takePhoto();
+    await takePhoto(false);
     const review = screen.getByRole('dialog', { name: 'Periksa foto' });
     expect(review.textContent).toContain(
       'ABSEN MASUK | Synthetic Employee (EMP-000002)',
@@ -207,14 +258,17 @@ describe('CameraCapture', () => {
     expect(second!.key).toBe(first!.key);
   });
 
-  it('asks for a fresh location on retake and stamps a shot without one as unavailable', async () => {
+  it('requires a retake with a fresh location when the first shot has no fix', async () => {
     allowLocation();
     const fetchMock = vi.fn(() =>
       Promise.resolve(new Response(JSON.stringify(receipt), { status: 201 })),
     );
     vi.stubGlobal('fetch', fetchMock);
     const { onClose } = mount();
-    await takePhoto();
+    await takePhoto(false);
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Kirim' }).disabled,
+    ).toBe(true);
     expect(
       screen.getByRole('dialog', { name: 'Periksa foto' }).textContent,
     ).toContain('Lokasi tidak tersedia');
@@ -309,26 +363,28 @@ describe('CameraCapture', () => {
     expect(getUserMedia).toHaveBeenCalledOnce();
   });
 
-  it.each(['ALREADY_CHECKED_IN', 'ALREADY_CHECKED_OUT', 'NOT_CHECKED_IN'])(
-    'closes when the server reports %s',
-    async (code) => {
-      vi.stubGlobal(
-        'fetch',
-        vi
-          .fn()
-          .mockResolvedValue(
-            new Response(JSON.stringify({ code }), { status: 409 }),
-          ),
-      );
-      const { onClose } = mount(
-        vi.fn(),
-        code === 'ALREADY_CHECKED_IN' ? 'check-in' : 'check-out',
-      );
-      await takePhoto();
-      await userEvent.click(screen.getByRole('button', { name: 'Kirim' }));
-      await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-    },
-  );
+  it.each([
+    'ALREADY_CHECKED_IN',
+    'ALREADY_CHECKED_OUT',
+    'NOT_CHECKED_IN',
+    'NOT_YET_JOINED',
+  ])('closes when the server reports %s', async (code) => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ code }), { status: 409 }),
+        ),
+    );
+    const { onClose } = mount(
+      vi.fn(),
+      code === 'ALREADY_CHECKED_IN' ? 'check-in' : 'check-out',
+    );
+    await takePhoto();
+    await userEvent.click(screen.getByRole('button', { name: 'Kirim' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
 
   it('disables submit while the request is pending', async () => {
     vi.stubGlobal(

@@ -60,6 +60,7 @@ describe('gateway HTTP boundary', () => {
             employeeId: 'test',
             nik: 'EMP-000002',
             fullName: 'Synthetic',
+            joinDate: '2020-01-01',
             role: 'EMPLOYEE',
             mustChangePassword: false,
             csrfToken: 'test',

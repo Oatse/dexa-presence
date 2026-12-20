@@ -34,6 +34,9 @@ test('HR filters today and reviews a submitted record and photo in history', asy
     await employee.getByRole('button', { name: 'Absen Masuk' }).click();
     const capture = employee.getByRole('dialog', { name: 'Absen Masuk' });
     await expect(capture.getByLabel('Pratinjau kamera')).toBeVisible();
+    await expect(
+      capture.getByText('Lokasi ±20 m', { exact: true }),
+    ).toBeVisible();
     await capture.getByRole('button', { name: 'Ambil foto' }).click();
     // After capture the same dialog is renamed "Periksa foto".
     const review = employee.getByRole('dialog', { name: 'Periksa foto' });

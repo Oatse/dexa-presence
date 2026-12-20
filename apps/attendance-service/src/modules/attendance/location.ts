@@ -21,7 +21,8 @@ function number(value: unknown, min: number, max: number, decimals: number) {
 
 /** Keep this boundary validator and its cases in sync with the other attendance app. */
 export function parseLocation(raw: unknown) {
-  if (raw === undefined) return null;
+  if (raw === undefined)
+    throw new BadRequestException({ code: 'LOCATION_REQUIRED' });
   if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > 1024)
     throw invalid();
   let value: unknown;
@@ -65,4 +66,4 @@ export function parseLocation(raw: unknown) {
   return { latitude, longitude, accuracyM, altitudeM, deviceCapturedAt };
 }
 
-export type AttendanceLocation = NonNullable<ReturnType<typeof parseLocation>>;
+export type AttendanceLocation = ReturnType<typeof parseLocation>;

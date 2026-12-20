@@ -128,14 +128,23 @@ describe('Swagger configuration', () => {
       name: 'dp_session',
     });
     expect(document.components?.schemas).toHaveProperty('ProblemDto');
-    expect(document.components?.schemas).toHaveProperty('AuthResponseDto');
+    expect(document.components?.schemas?.AuthResponseDto).toMatchObject({
+      required: expect.arrayContaining(['joinDate']) as string[],
+      properties: { joinDate: { type: 'string', format: 'date' } },
+    });
     for (const action of ['check-in', 'check-out']) {
       const operation = document.paths[`/api/v1/attendances/${action}`]!.post!;
+      expect(operation.responses['400']).toMatchObject({
+        description: expect.stringContaining('LOCATION_REQUIRED') as string,
+      });
+      expect(operation.responses['409']).toMatchObject({
+        description: expect.stringContaining('NOT_YET_JOINED') as string,
+      });
       expect(operation.requestBody).toMatchObject({
         content: {
           'multipart/form-data': {
             schema: {
-              required: ['photo'],
+              required: ['photo', 'location'],
               properties: { location: { type: 'string', maxLength: 1024 } },
             },
           },

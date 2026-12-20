@@ -19,6 +19,9 @@ export function errorMessage(error: unknown): string {
     FILE_TOO_LARGE: 'Ukuran foto melebihi 3 MB. Ambil ulang foto.',
     IMAGE_TOO_LARGE: 'Resolusi foto terlalu besar. Ambil ulang foto.',
     UNSUPPORTED_IMAGE: 'Foto tidak dapat dibaca. Ambil ulang foto.',
+    LOCATION_REQUIRED:
+      'Lokasi perangkat wajib untuk absen. Izinkan akses lokasi lalu coba lagi.',
+    NOT_YET_JOINED: 'Absensi baru bisa dilakukan mulai tanggal bergabung.',
     NOT_CHECKED_IN: 'Anda belum absen masuk hari ini.',
     ALREADY_CHECKED_OUT: 'Anda sudah absen pulang hari ini.',
     ALREADY_CHECKED_IN: 'Anda sudah absen masuk hari ini.',

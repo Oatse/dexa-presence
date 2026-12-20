@@ -53,6 +53,7 @@ export class ProblemFilter implements ExceptionFilter {
       'EMAIL_TAKEN',
       'EMPLOYEE_INACTIVE',
       'FILE_TOO_LARGE',
+      'NOT_YET_JOINED',
       ...Object.values(attendanceProblems).flat(),
     ];
     const code =

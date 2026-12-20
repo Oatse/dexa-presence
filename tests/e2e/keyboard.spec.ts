@@ -10,6 +10,7 @@ import {
   login,
   actor,
   baseURL,
+  attendanceLocation,
   hrPassword,
 } from './support.js';
 import { signIn, tabTo } from './ux-support.js';
@@ -30,6 +31,7 @@ test('main flows remain keyboard accessible and nested dialogs preserve focus', 
       'Idempotency-Key': randomUUID(),
     },
     multipart: {
+      location: attendanceLocation,
       photo: {
         name: 'synthetic.jpg',
         mimeType: 'image/jpeg',

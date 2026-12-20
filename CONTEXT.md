@@ -23,7 +23,7 @@ These are assessment assumptions. Dexa's internal attendance policies are unknow
 
 **Deactivation.** Remove the employee from the default active directory, block existing sessions on their next protected request and retain history. Reactivation keeps the NIK and requires a fresh login. Email and NIK remain reserved.
 
-**Attendance.** One session per employee per Asia/Jakarta calendar date. Both actions require a fresh camera capture in the UI. Store server time in UTC. No overnight checkout, automatic checkout, attendance edits or gallery input. Camera failure leads to troubleshooting and HR contact. Optional device-reported location may accompany each photo; it is not proof of presence and never determines attendance eligibility or HR decisions. A photo alone cannot establish location or liveness.
+**Attendance.** One session per employee per Asia/Jakarta calendar date. Both actions require a fresh camera capture in the UI. Store server time in UTC. No overnight checkout, automatic checkout, attendance edits or gallery input. Camera failure leads to troubleshooting and HR contact. Device-reported location is required for each submission so the company can review WFH location; it is not proof of presence. Check-in and check-out are allowed only from the employee’s join date, based on the server date in Asia/Jakarta. A photo alone cannot establish location or liveness.
 
 | Condition | Display |
 | --- | --- |

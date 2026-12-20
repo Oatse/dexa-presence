@@ -76,15 +76,15 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
     now = clock,
     key = randomUUID(),
     bytes = photo,
-    location: AttendanceLocation | null = null,
-  ) => service.checkIn(employeeId, key, bytes, now, location);
+    captureLocation: AttendanceLocation = location,
+  ) => service.checkIn(employeeId, key, bytes, now, captureLocation);
 
   const checkOut = (
     now = todayEvening,
     key = randomUUID(),
     bytes = photo,
-    location: AttendanceLocation | null = null,
-  ) => service.checkOut(employeeId, key, bytes, now, location);
+    captureLocation: AttendanceLocation = location,
+  ) => service.checkOut(employeeId, key, bytes, now, captureLocation);
 
   const rows = () => prisma.attendance.findMany({ where: { employeeId } });
   async function expectFilesMatchEvidence() {
@@ -102,7 +102,13 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
 
   const location = parseLocation(
     '{"latitude":-6.2550114,"longitude":106.7990874,"accuracyM":12.345,"altitudeM":55.126,"deviceCapturedAt":"2026-12-17T11:02:40Z"}',
-  )!;
+  );
+  // Every submission now carries location, so the fingerprint always uses the v1 framing.
+  const requestHash = (type: 'CHECK_IN' | 'CHECK_OUT') =>
+    createHash('sha256')
+      .update(`location:v1:${JSON.stringify(location)}\0${type}:`)
+      .update(photo)
+      .digest('hex');
   const otherLocation = {
     ...location,
     latitude: -6.3,
@@ -160,6 +166,16 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
       await records.detail(attendanceId, employeeId, 'EMPLOYEE'),
     ).toMatchObject({ checkInLocation: null, checkOutLocation: otherLocation });
     const legacy = await checkIn(yesterdayMorning);
+    await prisma.attendanceEvidence.updateMany({
+      where: { attendanceId: legacy.attendanceId },
+      data: {
+        latitude: null,
+        longitude: null,
+        accuracyM: null,
+        altitudeM: null,
+        deviceCapturedAt: null,
+      },
+    });
     expect(
       await records.detail(legacy.attendanceId, employeeId, 'EMPLOYEE'),
     ).toMatchObject({ checkInLocation: null, checkOutLocation: null });
@@ -231,51 +247,20 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
   );
 
   it.each(['CHECK_IN', 'CHECK_OUT'] as const)(
-    'rejects changed, added and removed %s locations in normal replay and a missed initial lookup',
+    'rejects changed %s locations in normal replay and a missed initial lookup',
     async (type) => {
       if (type === 'CHECK_OUT') await checkIn();
       const submit = type === 'CHECK_IN' ? checkIn : checkOut;
       const key = randomUUID();
       await submit(todayEvening, key, photo, location);
-      for (const changed of [otherLocation, null]) {
-        expect(
-          await conflictCode(submit(todayEvening, key, photo, changed)),
-        ).toBe('IDEMPOTENCY_CONFLICT');
-        jest
-          .spyOn(prisma.attendanceEvidence, 'findUnique')
-          .mockResolvedValueOnce(null);
-        expect(
-          await conflictCode(submit(todayEvening, key, photo, changed)),
-        ).toBe('IDEMPOTENCY_CONFLICT');
-      }
-      // A genuinely legacy fingerprint also rejects adding metadata to an existing receipt.
-      const legacyKey = randomUUID();
-      await service.checkIn(randomUUID(), legacyKey, photo, todayMorning);
-      const legacyEvidence = await prisma.attendanceEvidence.findUniqueOrThrow({
-        where: { idempotencyKey: legacyKey },
-        include: { attendance: true },
-      });
-      expect(legacyEvidence.requestHash).toBe(
-        createHash('sha256').update('CHECK_IN:').update(photo).digest('hex'),
-      );
       expect(
-        await service.checkIn(
-          legacyEvidence.attendance.employeeId,
-          legacyKey,
-          photo,
-          todayEvening,
-        ),
-      ).toMatchObject({ attendanceId: legacyEvidence.attendanceId });
+        await conflictCode(submit(todayEvening, key, photo, otherLocation)),
+      ).toBe('IDEMPOTENCY_CONFLICT');
+      jest
+        .spyOn(prisma.attendanceEvidence, 'findUnique')
+        .mockResolvedValueOnce(null);
       expect(
-        await conflictCode(
-          service.checkIn(
-            legacyEvidence.attendance.employeeId,
-            legacyKey,
-            photo,
-            todayMorning,
-            location,
-          ),
-        ),
+        await conflictCode(submit(todayEvening, key, photo, otherLocation)),
       ).toBe('IDEMPOTENCY_CONFLICT');
       await expectFilesMatchEvidence();
     },
@@ -338,6 +323,16 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
 
   it('enforces location completeness and all ranges at the database boundary', async () => {
     const { attendanceId } = await checkIn();
+    await prisma.attendanceEvidence.updateMany({
+      where: { attendanceId },
+      data: {
+        latitude: null,
+        longitude: null,
+        accuracyM: null,
+        altitudeM: null,
+        deviceCapturedAt: null,
+      },
+    });
     for (const data of [
       { latitude: 1 },
       { longitude: 1 },
@@ -390,9 +385,7 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
       where: { type: 'CHECK_OUT' },
     });
     expect(await files()).toContain(`${evidence.storageKey}.jpg`);
-    expect(evidence.requestHash).toBe(
-      createHash('sha256').update('CHECK_OUT:').update(photo).digest('hex'),
-    );
+    expect(evidence.requestHash).toBe(requestHash('CHECK_OUT'));
     expect(
       await conflictCode(checkOut(new Date('2026-12-18T11:00:00.000Z'))),
     ).toBe('ALREADY_CHECKED_OUT');
@@ -575,10 +568,7 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
       idempotencyKey: key,
       fileSize: bytes.length,
       fileHash: createHash('sha256').update(bytes).digest('hex'),
-      requestHash: createHash('sha256')
-        .update('CHECK_IN:')
-        .update(photo)
-        .digest('hex'),
+      requestHash: requestHash('CHECK_IN'),
     });
   });
 
@@ -624,7 +614,7 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
     );
     expect(
       await conflictCode(
-        service.checkIn(randomUUID(), key, photo, todayMorning),
+        service.checkIn(randomUUID(), key, photo, todayMorning, location),
       ),
     ).toBe('IDEMPOTENCY_CONFLICT');
     expect(await files()).toHaveLength(1);
@@ -766,7 +756,7 @@ suite('attendance writes on MySQL (ATTENDANCE_TEST_DATABASE_URL)', () => {
     await checkIn(yesterdayMorning);
     const current = await checkIn();
     const otherId = randomUUID();
-    await service.checkIn(otherId, randomUUID(), photo);
+    await service.checkIn(otherId, randomUUID(), photo, undefined, location);
     const batch = await service.todayBatch([employeeId, randomUUID()]);
     expect(batch).toEqual({
       workDate: '2026-12-18',

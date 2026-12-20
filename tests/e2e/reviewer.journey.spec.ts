@@ -80,23 +80,17 @@ for (const viewport of [
         '/riwayat',
         '/karyawan',
         '/monitoring',
+        '/profil',
       ]) {
         await user.goto(blocked);
         await expect(user).toHaveURL(/\/ganti-password$/);
+        // The forced change shows only the password form: no navigation, profile link or logout.
         await expect(user.getByRole('navigation')).toHaveCount(0);
+        await expect(user.getByRole('link')).toHaveCount(0);
         await expect(
           user.getByRole('button', { name: 'Keluar', exact: true }),
-        ).toBeVisible();
+        ).toHaveCount(0);
       }
-      await user.getByRole('link', { name: 'Profil', exact: true }).click();
-      await expect(
-        user.getByRole('heading', { name: 'Profil & Keamanan' }),
-      ).toBeVisible();
-      await expect(user.getByRole('navigation').getByRole('link')).toHaveCount(
-        1,
-      );
-      await audit(user, 'profil-wajib-ganti');
-      await user.goto('/ganti-password');
       await user
         .getByLabel('Kata sandi saat ini', { exact: true })
         .fill(temporary);
@@ -125,6 +119,9 @@ for (const viewport of [
           camera.getByRole('button', { name: 'Ambil foto' }),
         ).toBeEnabled();
         await audit(user, `kamera-${action.replace(' ', '-')}`);
+        await expect(
+          camera.getByText('Lokasi ±20 m', { exact: true }),
+        ).toBeVisible();
         await camera.getByRole('button', { name: 'Ambil foto' }).click();
         const review = user.getByRole('dialog', { name: 'Periksa foto' });
         await audit(user, `periksa-${action.replace(' ', '-')}`);

@@ -191,6 +191,10 @@ describe('attendance internal boundary', () => {
         .send(Buffer.from([0xff, 0xd8, 0xff]))
         .expect(400);
       const parsed = await post()
+        .set(
+          'X-Attendance-Location',
+          '{"latitude":0,"longitude":0,"accuracyM":0}',
+        )
         .set('X-Actor-Employee-Id', randomUUID())
         .set('Idempotency-Key', randomUUID())
         .send(Buffer.from([0xff, 0xd8, 0xff]));
@@ -198,6 +202,23 @@ describe('attendance internal boundary', () => {
       expect(parsed.body).toMatchObject({
         code: action === 'check-in' ? 'UNSUPPORTED_IMAGE' : 'NOT_CHECKED_IN',
       });
+    },
+  );
+
+  it.each(['check-in', 'check-out'])(
+    'requires the location header before %s reaches storage',
+    async (action) => {
+      findUnique.mockClear();
+      const response = await request(app.getHttpServer())
+        .post(`/internal/attendances/${action}`)
+        .set('X-Internal-Token', secret)
+        .set('Content-Type', 'image/jpeg')
+        .set('X-Actor-Employee-Id', randomUUID())
+        .set('Idempotency-Key', randomUUID())
+        .send(Buffer.from([0xff, 0xd8, 0xff]))
+        .expect(400);
+      expect(response.body).toMatchObject({ code: 'LOCATION_REQUIRED' });
+      expect(findUnique).not.toHaveBeenCalled();
     },
   );
 

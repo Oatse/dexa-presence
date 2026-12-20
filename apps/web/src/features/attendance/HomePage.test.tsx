@@ -20,11 +20,12 @@ const emptyHistory = {
   meta: { page: 1, limit: 100, total: 0, totalPages: 0 },
   range: { from: '2026-11-19', to: '2026-12-18' },
 };
-function mount(hr = false) {
+function mount(hr = false, joinDate = '2026-01-05') {
   queryClient.setQueryData(meKey, {
     employeeId: 'synthetic-id',
     nik: 'EMP-000002',
     fullName: 'Pengguna Uji',
+    joinDate,
     role: hr ? 'HR_ADMIN' : 'EMPLOYEE',
     mustChangePassword: false,
     csrfToken: 'test',
@@ -122,6 +123,21 @@ describe('HomePage', () => {
     if (status !== 'BELUM_ABSEN')
       expect(screen.getByText('08:05 WIB')).toBeTruthy();
     if (status === 'SELESAI') expect(screen.getByText('9 j 30 m')).toBeTruthy();
+  });
+
+  it('locks both actions and names the join date before the employee starts', async () => {
+    stubFetch('BELUM_ABSEN');
+    mount(false, '2026-12-21');
+    expect(
+      await screen.findByText(
+        'Absensi dimulai pada tanggal bergabung, Senin, 21 Desember 2026.',
+      ),
+    ).toBeTruthy();
+    for (const name of ['Absen Masuk', 'Absen Pulang'])
+      expect(
+        screen.getByRole<HTMLButtonElement>('button', { name }).disabled,
+      ).toBe(true);
+    expect(screen.queryByText('Absen masuk dulu')).toBeNull();
   });
 
   it('offers a retry when today cannot be loaded', async () => {

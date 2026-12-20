@@ -12,7 +12,7 @@ import { PageHeader } from '../../components/shared/PageHeader';
 import { ErrorState } from '../../components/shared/ErrorState';
 import { CameraCapture } from './camera/CameraCapture';
 import { StatusBadge } from '../../components/shared/StatusBadge';
-import { attendanceDuration, wibDate, wibTime } from './wib';
+import { attendanceDuration, wibDate, wibTime, wibWorkDate } from './wib';
 
 function useMinuteClock() {
   const [now, setNow] = useState(() => new Date());
@@ -38,8 +38,15 @@ export function HomePage() {
       api<AttendanceToday>('/attendances/me/today', { signal }),
     refetchOnWindowFocus: 'always',
   });
+  // The server rejects attendance before the join date; say so before the camera opens.
+  const notJoined =
+    !!session && !!today.data && today.data.workDate < session.joinDate;
   const blocked =
-    today.isPending || today.isError || today.isFetching || capturing !== null;
+    today.isPending ||
+    today.isError ||
+    today.isFetching ||
+    capturing !== null ||
+    notJoined;
   const status = today.data?.status;
   const worked =
     status === 'SEDANG_BEKERJA' && today.data?.checkInAt
@@ -58,8 +65,12 @@ export function HomePage() {
   return (
     <div>
       <PageHeader title="Beranda" subtitle={wibDate(now)} />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card aria-labelledby="today-title" className="bento-cell">
+      {/* Bento rows of 3:2 and 2:3: the action card and the office summary carry the most weight. */}
+      <div className="grid gap-4 lg:grid-cols-5">
+        <Card
+          aria-labelledby="today-title"
+          className="bento-cell lg:col-span-3"
+        >
           <div className="bento-header">
             <h2 id="today-title">Absensi hari ini</h2>
             {today.data && <StatusBadge status={today.data.status} />}
@@ -142,7 +153,7 @@ export function HomePage() {
                   className="px-2"
                   disabled={blocked || today.data?.status !== 'SEDANG_BEKERJA'}
                   aria-describedby={
-                    today.data?.status === 'BELUM_ABSEN'
+                    today.data?.status === 'BELUM_ABSEN' && !notJoined
                       ? 'check-out-reason'
                       : undefined
                   }
@@ -156,7 +167,13 @@ export function HomePage() {
                   Absen Pulang
                 </Button>
               </div>
-              {today.data?.status === 'BELUM_ABSEN' && (
+              {notJoined && (
+                <p className="mt-2 text-sm text-secondary">
+                  Absensi dimulai pada tanggal bergabung,{' '}
+                  {wibWorkDate(session.joinDate)}.
+                </p>
+              )}
+              {today.data?.status === 'BELUM_ABSEN' && !notJoined && (
                 <p
                   id="check-out-reason"
                   className="mt-2 text-right text-xs text-secondary"
@@ -177,14 +194,14 @@ export function HomePage() {
             </div>
           </div>
         </Card>
-        <RecentHistory />
+        <RecentHistory className="lg:col-span-2" />
         {session?.role === 'HR_ADMIN' ? (
           <>
-            <PersonalHistory />
-            <OfficeToday />
+            <PersonalHistory className="lg:col-span-2" />
+            <OfficeToday className="lg:col-span-3" />
           </>
         ) : (
-          <PersonalHistory className="lg:col-span-2" />
+          <PersonalHistory className="lg:col-span-5" />
         )}
       </div>
       {capturing && (

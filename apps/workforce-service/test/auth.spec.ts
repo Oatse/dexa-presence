@@ -131,7 +131,7 @@ describe('workforce authentication', () => {
         workEmail: 'budi@example.com',
         departmentId: 'department-id',
         jobTitle: 'Staff',
-        joinDate: new Date(),
+        joinDate: new Date('2026-12-21T00:00:00.000Z'),
         status: 'ACTIVE',
         deactivatedAt: null,
         createdAt: new Date(),
@@ -177,6 +177,7 @@ describe('workforce authentication', () => {
       expect(result.actor).toMatchObject({
         nik: 'EMP-000002',
         fullName: 'Synthetic Employee',
+        joinDate: '2026-12-21',
         role: 'EMPLOYEE',
       });
       expect(result.actor.csrfToken).not.toBe(result.token);
@@ -265,7 +266,8 @@ describe('workforce authentication', () => {
 
   it('checks missing accounts, active status and session version on every resolve', async () => {
     const result = await login();
-    await post('resolve', { token: result.token }).expect(200);
+    const resolved = await post('resolve', { token: result.token }).expect(200);
+    expect(resolved.body).toMatchObject({ joinDate: '2026-12-21' });
     account.employee.status = 'INACTIVE';
     await post('resolve', { token: result.token }).expect(401);
     account.employee.status = 'ACTIVE';

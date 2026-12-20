@@ -16,6 +16,7 @@ import {
   restoreSeed,
   resetAttendance,
   baseURL,
+  attendanceLocation,
   login,
   actor,
   problem,
@@ -57,6 +58,7 @@ async function checkIn(request: APIRequestContext, csrfToken: string) {
       'Idempotency-Key': randomUUID(),
     },
     multipart: {
+      location: attendanceLocation,
       photo: {
         name: 'synthetic.jpg',
         mimeType: 'image/jpeg',

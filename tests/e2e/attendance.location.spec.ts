@@ -61,7 +61,6 @@ test('stamps device locations on capture, history and the HR detail map', async 
   const context = await browser.newContext({
     baseURL,
     viewport: { width: 1280, height: 900 },
-    permissions: ['geolocation'],
     geolocation: { ...checkInPoint, accuracy: 12 },
   });
   const hrContext = await browser.newContext({
@@ -154,23 +153,28 @@ test('stamps device locations on capture, history and the HR detail map', async 
   }
 });
 
-test('checks in without a location when permission is denied', async ({
+test('blocks submission when location permission is denied', async ({
   browser,
 }) => {
-  // No geolocation grant: Chromium denies the request.
+  // Remove the default grant so Chromium denies the request.
   const context = await browser.newContext({ baseURL });
+  await context.clearPermissions();
   try {
     const page = await context.newPage();
     await signIn(page, '/beranda', 'budi@example.com', employeePassword);
     const checkIn = await attend(page, 'Absen Masuk');
     await expect(
-      checkIn.camera.getByText('Lokasi tidak tersedia'),
+      checkIn.camera.getByText(
+        'Akses lokasi ditolak. Izinkan lokasi di pengaturan browser untuk absen.',
+      ),
     ).toBeVisible();
     await checkIn.camera.getByRole('button', { name: 'Ambil foto' }).click();
     await expect(checkIn.review).toContainText('Lokasi tidak tersedia');
-    await checkIn.review.getByRole('button', { name: 'Kirim' }).click();
     await expect(
-      page.getByText(/^Absen masuk tercatat pukul \d\d:\d\d WIB\.$/),
+      checkIn.review.getByRole('button', { name: 'Kirim' }),
+    ).toBeDisabled();
+    await expect(
+      checkIn.review.getByRole('button', { name: 'Coba lagi', exact: true }),
     ).toBeVisible();
   } finally {
     await context.close();

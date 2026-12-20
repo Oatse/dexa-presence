@@ -120,16 +120,22 @@ for (const hr of [false, true]) {
     const todayBox = (await today.boundingBox())!;
     const personalBox = (await personal.boundingBox())!;
     const recentBox = (await recent.boundingBox())!;
-    // Two rows of equal-height pairs: today beside recent records, then the
-    // 30-day totals beside the office summary (or across the row for employees).
+    // Bento rows of equal-height pairs: today (wider) beside recent records, then
+    // the 30-day totals beside the wider office summary (or across the row for employees).
     expect(recentBox.x).toBeGreaterThan(todayBox.x + todayBox.width);
+    expect(todayBox.width).toBeGreaterThan(recentBox.width * 1.3);
     expect(Math.abs(recentBox.y - todayBox.y)).toBeLessThan(2);
     expect(Math.abs(recentBox.height - todayBox.height)).toBeLessThan(2);
     expect(personalBox.x).toBe(todayBox.x);
     expect(personalBox.y).toBeGreaterThan(todayBox.y + todayBox.height);
     if (hr) {
       const officeBox = (await office.boundingBox())!;
-      expect(officeBox.x).toBe(recentBox.x);
+      expect(officeBox.x).toBeGreaterThan(personalBox.x + personalBox.width);
+      expect(officeBox.x + officeBox.width).toBeCloseTo(
+        recentBox.x + recentBox.width,
+        0,
+      );
+      expect(officeBox.width).toBeGreaterThan(personalBox.width * 1.3);
       expect(Math.abs(officeBox.y - personalBox.y)).toBeLessThan(2);
       expect(Math.abs(officeBox.height - personalBox.height)).toBeLessThan(2);
     } else

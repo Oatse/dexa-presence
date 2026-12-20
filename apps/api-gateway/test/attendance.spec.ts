@@ -20,6 +20,7 @@ const actor: AuthResponse = {
   employeeId: '00000000-0000-4000-8000-000000000004',
   nik: 'EMP-000002',
   fullName: 'Synthetic Employee',
+  joinDate: '2020-01-01',
   role: 'EMPLOYEE',
   mustChangePassword: false,
   csrfToken: csrf,
@@ -143,6 +144,7 @@ describe('gateway attendance routes', () => {
     photo: Buffer | null = jpeg,
     idempotencyKey = key,
     action = 'check-in',
+    withLocation = true,
   ) => {
     const req = request(app.getHttpServer())
       .post(`/api/v1/attendances/${action}`)
@@ -151,8 +153,74 @@ describe('gateway attendance routes', () => {
       .set('X-CSRF-Token', csrf)
       .set('Idempotency-Key', idempotencyKey)
       .set('X-Actor-Employee-Id', 'forged-employee');
+    if (withLocation)
+      req.field('location', '{"latitude":0,"longitude":0,"accuracyM":0}');
     return photo ? req.attach('photo', photo, 'photo.jpg') : req;
   };
+
+  it.each(['check-in', 'check-out'])(
+    'requires location on %s even when the browser forges the internal header',
+    async (action) => {
+      const response = await checkIn(jpeg, key, action, false)
+        .set(
+          'X-Attendance-Location',
+          '{"latitude":0,"longitude":0,"accuracyM":0}',
+        )
+        .expect(400);
+      expect(response.body).toMatchObject({ code: 'LOCATION_REQUIRED' });
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it.each(['check-in', 'check-out'])(
+    'enforces the join date after input validation at WIB midnight for %s',
+    async (action) => {
+      jest.useFakeTimers({
+        doNotFake: [
+          'nextTick',
+          'setImmediate',
+          'setTimeout',
+          'clearTimeout',
+          'performance',
+        ],
+      });
+      try {
+        jest.setSystemTime(new Date('2026-12-20T16:59:59.999Z'));
+        actor.joinDate = '2026-12-21';
+        const location = '{"latitude":0,"longitude":0,"accuracyM":0}';
+        expect(
+          (
+            await checkIn(jpeg, key, action, false)
+              .field('location', location)
+              .expect(409)
+          ).body,
+        ).toMatchObject({ code: 'NOT_YET_JOINED' });
+        expect(
+          (
+            await checkIn(jpeg, key, action, false)
+              .field('location', 'bad')
+              .expect(400)
+          ).body,
+        ).toMatchObject({ code: 'VALIDATION_FAILED' });
+        expect(
+          (await checkIn(jpeg, key, action, false).expect(400)).body,
+        ).toMatchObject({ code: 'LOCATION_REQUIRED' });
+        expect(
+          (await checkIn(null, key, action).expect(400)).body,
+        ).toMatchObject({ code: 'VALIDATION_FAILED' });
+        expect(calls).toHaveLength(0);
+        jest.setSystemTime(new Date('2026-12-20T17:00:00.000Z'));
+        reply = { status: 201, body: {} };
+        await checkIn(jpeg, key, action, false)
+          .field('location', location)
+          .expect(201);
+        expect(calls).toHaveLength(1);
+      } finally {
+        actor.joinDate = '2020-01-01';
+        jest.useRealTimers();
+      }
+    },
+  );
 
   it('reads today for the session actor and ignores a browser actor header', async () => {
     reply.body = { workDate: '2026-12-18', status: 'BELUM_ABSEN' };
@@ -225,19 +293,19 @@ describe('gateway attendance routes', () => {
         '{"accuracyM":12.345,"longitude":106.7990874,"latitude":-6.2550114}';
       const canonical =
         '{"latitude":-6.255011,"longitude":106.799087,"accuracyM":12.35,"altitudeM":null,"deviceCapturedAt":null}';
-      await checkIn(jpeg, key, action)
+      await checkIn(jpeg, key, action, false)
         .set('X-Attendance-Location', 'forged-location')
         .field('location', raw)
         .expect(201);
       expect(calls[0]!.body).toEqual(jpeg);
       expect(calls[0]!.headers['x-attendance-location']).toBe(canonical);
       calls = [];
-      await checkIn(jpeg, key, action)
+      await checkIn(jpeg, key, action, false)
         .set('X-Attendance-Location', canonical)
-        .expect(201);
-      expect(calls[0]!.headers['x-attendance-location']).toBeUndefined();
+        .expect(400);
+      expect(calls).toHaveLength(0);
       calls = [];
-      await checkIn(jpeg, key, action)
+      await checkIn(jpeg, key, action, false)
         .field('location', raw.padEnd(1024))
         .expect(201);
       expect(calls[0]!.headers['x-attendance-location']).toBe(canonical);
@@ -249,24 +317,30 @@ describe('gateway attendance routes', () => {
     async (action) => {
       const valid = '{"latitude":0,"longitude":0,"accuracyM":0}';
       for (const response of [
-        await checkIn(jpeg, key, action).field('location', ''),
-        await checkIn(jpeg, key, action).field('location', 'null'),
-        await checkIn(jpeg, key, action).field(
+        await checkIn(jpeg, key, action, false).field('location', ''),
+        await checkIn(jpeg, key, action, false).field('location', 'null'),
+        await checkIn(jpeg, key, action, false).field(
           'location',
           '{"latitude":"1","longitude":0,"accuracyM":0}',
         ),
-        await checkIn(jpeg, key, action).field('location', valid.padEnd(1025)),
-        await checkIn(jpeg, key, action).field(
+        await checkIn(jpeg, key, action, false).field(
+          'location',
+          valid.padEnd(1025),
+        ),
+        await checkIn(jpeg, key, action, false).field(
           'location',
           valid + 'é'.repeat(500),
         ),
-        await checkIn(jpeg, key, action)
+        await checkIn(jpeg, key, action, false)
           .field('location', valid)
           .field('location', valid),
-        await checkIn(jpeg, key, action).field('location[latitude]', '1'),
-        await checkIn(jpeg, key, action).field('location[]', valid),
-        await checkIn(jpeg, key, action).field('note', valid),
-        await checkIn(jpeg, key, action)
+        await checkIn(jpeg, key, action, false).field(
+          'location[latitude]',
+          '1',
+        ),
+        await checkIn(jpeg, key, action, false).field('location[]', valid),
+        await checkIn(jpeg, key, action, false).field('note', valid),
+        await checkIn(jpeg, key, action, false)
           .field('location', valid)
           .field('actor', 'forged'),
       ]) {

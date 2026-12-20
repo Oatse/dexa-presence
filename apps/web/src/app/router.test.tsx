@@ -11,6 +11,7 @@ const actor: AuthResponse = {
   employeeId: 'synthetic-id',
   nik: 'EMP-000001',
   fullName: 'Pengguna Uji',
+  joinDate: '2020-01-01',
   role: 'EMPLOYEE',
   mustChangePassword: false,
   csrfToken: 'synthetic-csrf',
@@ -86,18 +87,14 @@ describe('auth journeys', () => {
     ).toBeTruthy();
     expect(screen.getByLabelText('Lokasi').textContent).toBe('/ganti-password');
   });
-  it('allows only profile navigation while a password change is required', async () => {
+  it('shows only the password form while a password change is required', async () => {
     mount('/profil', { ...actor, mustChangePassword: true });
     expect(
-      await screen.findByRole('heading', { name: 'Profil & Keamanan' }),
+      await screen.findByRole('heading', { name: 'Ganti kata sandi' }),
     ).toBeTruthy();
-    expect(screen.getByText(actor.fullName, { selector: 'dd' })).toBeTruthy();
-    expect(screen.getAllByRole('link')).toHaveLength(2);
-    expect(screen.getByRole('link', { name: 'Profil' })).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: 'Ubah kata sandi' }),
-    ).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Keluar' })).toBeTruthy();
+    expect(screen.getByLabelText('Lokasi').textContent).toBe('/ganti-password');
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Keluar' })).toBeNull();
   });
   it('returns a successful login to its guarded target', async () => {
     vi.stubGlobal(

@@ -37,7 +37,7 @@ Request video only through getUserMedia on HTTPS or localhost. Prefer the front 
 
 Show separate guidance for permission denial, missing hardware, a busy camera and an insecure origin. If retry fails, suggest another device or HR contact. A retake starts a new submission. Disable submit while pending.
 
-Location is optional and never blocks attendance. Ask for one fresh fix (`getCurrentPosition`, high accuracy, 5 s timeout) alongside the camera, show a small status chip and the line "Lokasi perangkat disertakan bila diizinkan; dapat dilihat Anda dan HR." The shutter freezes the photo, key and a fix at most 30 s old; retries resend them unchanged, a retake asks again.
+Device location is required for both attendance actions. Watch for a fresh fix (`watchPosition`, high accuracy, 5 s timeout) alongside the camera, show a small status chip and the line "Lokasi perangkat wajib untuk absen; dapat dilihat Anda dan HR." The shutter freezes the photo, key and a fix at most 30 s old; retries resend them unchanged, a retake asks again. A photo without a fresh fix cannot be sent: retry location, then retake. Explain denied permission separately from other failures and offer "Coba lagi".
 
 The stamp is an overlay, never burned into the JPEG: `ABSEN MASUK|PULANG | name (NIK)`, WIB date and time with seconds, `Lat … Long … ±acc m Alt … m` or "Lokasi tidak tersedia". Review uses device time labelled "Pratinjau · waktu perangkat"; saved photos use the server time and identity from `GET /attendances/:id`, labelled "Lokasi dilaporkan perangkat". The overlay is `aria-hidden`; the figcaption carries the same text. A failed detail fetch shows its own retry, never "Lokasi tidak tersedia".
 

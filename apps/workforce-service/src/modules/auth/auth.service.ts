@@ -42,6 +42,7 @@ export class AuthService {
       employeeId: account.employeeId,
       nik: nik(account.employee.employeeNumber),
       fullName: account.employee.fullName,
+      joinDate: account.employee.joinDate.toISOString().slice(0, 10),
       role: account.role,
       mustChangePassword: account.mustChangePassword,
       csrfToken,

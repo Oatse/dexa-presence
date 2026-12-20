@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCaptureLocation } from './useCaptureLocation';
 
 type Success = (position: GeolocationPosition) => void;
-let requests: { success: Success; failure: () => void }[];
+let requests: { success: Success; failure: PositionErrorCallback }[];
 let watchPosition: ReturnType<typeof vi.fn>;
 let clearWatch: ReturnType<typeof vi.fn>;
 
@@ -24,7 +24,7 @@ function position(
 
 beforeEach(() => {
   requests = [];
-  watchPosition = vi.fn((success: Success, failure: () => void) =>
+  watchPosition = vi.fn((success: Success, failure: PositionErrorCallback) =>
     requests.push({ success, failure }),
   );
   clearWatch = vi.fn();
@@ -62,7 +62,7 @@ describe('useCaptureLocation', () => {
 
   it('treats unsupported, denied and timeout as unavailable', () => {
     const { result } = mounted();
-    act(() => requests[0]!.failure());
+    act(() => requests[0]!.failure({ code: 2 } as GeolocationPositionError));
     expect(result.current.status).toBe('unavailable');
     expect(result.current.freeze()).toBeNull();
 
@@ -109,8 +109,22 @@ describe('useCaptureLocation', () => {
   it('keeps a received fix available when the watch later reports an error', () => {
     const { result } = mounted();
     act(() => requests[0]!.success(position(-6.2, 106.8)));
-    act(() => requests[0]!.failure());
+    act(() => requests[0]!.failure({ code: 2 } as GeolocationPositionError));
     expect(result.current.status).toBe('ready');
+  });
+
+  it('distinguishes permission denial and clears it on retry', () => {
+    const { result } = mounted();
+    act(() => requests[0]!.failure({ code: 1 } as GeolocationPositionError));
+    expect(result.current).toMatchObject({
+      status: 'unavailable',
+      permissionDenied: true,
+    });
+    act(() => result.current.request());
+    expect(result.current).toMatchObject({
+      status: 'locating',
+      permissionDenied: false,
+    });
   });
 
   it('clears an active watch on unmount', () => {

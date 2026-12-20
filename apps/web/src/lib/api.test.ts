@@ -7,6 +7,7 @@ const actor: AuthResponse = {
   employeeId: 'synthetic-id',
   nik: 'EMP-000001',
   fullName: 'Pengguna Uji',
+  joinDate: '2020-01-01',
   role: 'EMPLOYEE',
   mustChangePassword: false,
   csrfToken: 'synthetic-csrf',
@@ -121,3 +122,15 @@ it.each([
     expect(queryClient.getQueryData(['private'])).toBeUndefined();
   },
 );
+
+it.each([
+  [
+    'LOCATION_REQUIRED',
+    'Lokasi perangkat wajib untuk absen. Izinkan akses lokasi lalu coba lagi.',
+  ],
+  ['NOT_YET_JOINED', 'Absensi baru bisa dilakukan mulai tanggal bergabung.'],
+])('translates attendance error %s', (code, message) => {
+  expect(errorMessage(new ApiError(400, code, 'synthetic-request'))).toBe(
+    message,
+  );
+});

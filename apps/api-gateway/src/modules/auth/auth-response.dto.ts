@@ -11,6 +11,9 @@ export class AuthResponseDto implements AuthResponse {
   @ApiProperty({ example: 'Budi Santoso' })
   fullName!: string;
 
+  @ApiProperty({ example: '2026-12-01', format: 'date' })
+  joinDate!: string;
+
   @ApiProperty({ enum: ['EMPLOYEE', 'HR_ADMIN'], example: 'EMPLOYEE' })
   role!: AuthResponse['role'];
 

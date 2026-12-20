@@ -9,6 +9,7 @@ import { AppShell } from './AppShell';
 function mount() {
   queryClient.setQueryData(meKey, {
     fullName: 'Pengguna Uji',
+    joinDate: '2020-01-01',
     nik: 'EMP-000001',
     role: 'HR_ADMIN',
     employeeId: 'synthetic-id',

@@ -5,13 +5,14 @@ type LocationStatus = 'locating' | 'ready' | 'unavailable';
 
 const MAX_AGE_MS = 30_000;
 
-/** Device location for a capture. Optional: every failure just means "no location". */
+/** Device location frozen with each capture. */
 export function useCaptureLocation() {
   const attempt = useRef(0);
   const watch = useRef<number | null>(null);
   const fix = useRef<AttendanceLocation | null>(null);
   const [status, setStatus] = useState<LocationStatus>('locating');
   const [accuracyM, setAccuracyM] = useState<number>();
+  const [permissionDenied, setPermissionDenied] = useState(false);
 
   const request = useCallback(() => {
     if (watch.current !== null)
@@ -20,6 +21,7 @@ export function useCaptureLocation() {
     const current = ++attempt.current;
     fix.current = null;
     setStatus('locating');
+    setPermissionDenied(false);
     if (!navigator.geolocation) {
       setStatus('unavailable');
       return;
@@ -46,9 +48,15 @@ export function useCaptureLocation() {
         setAccuracyM(coords.accuracy);
         setStatus('ready');
       },
-      () => {
-        if (current === attempt.current && fix.current === null)
+      (error) => {
+        if (
+          current === attempt.current &&
+          (error.code === 1 || fix.current === null)
+        ) {
+          fix.current = null;
+          setPermissionDenied(error.code === 1);
           setStatus('unavailable');
+        }
       },
       { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 },
     );
@@ -76,5 +84,5 @@ export function useCaptureLocation() {
     [],
   );
 
-  return { status, accuracyM, request, freeze };
+  return { status, accuracyM, permissionDenied, request, freeze };
 }

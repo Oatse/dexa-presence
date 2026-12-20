@@ -42,6 +42,9 @@ test('employee checks in and out from Beranda with a camera photo on mobile', as
 
     const dialog = page.getByRole('dialog', { name: 'Absen Masuk' });
     await expect(dialog.getByLabel('Pratinjau kamera')).toBeVisible();
+    await expect(
+      dialog.getByText('Lokasi ±20 m', { exact: true }),
+    ).toBeVisible();
     await dialog.getByRole('button', { name: 'Ambil foto' }).click();
     await expect(
       page.getByRole('img', { name: 'Foto yang akan dikirim' }),
@@ -119,6 +122,9 @@ test('employee checks in and out from Beranda with a camera photo on mobile', as
 
     await card.getByRole('button', { name: 'Absen Pulang' }).click();
     const checkoutDialog = page.getByRole('dialog', { name: 'Absen Pulang' });
+    await expect(
+      checkoutDialog.getByText('Lokasi ±20 m', { exact: true }),
+    ).toBeVisible();
     await checkoutDialog.getByRole('button', { name: 'Ambil foto' }).click();
     await page.getByRole('button', { name: 'Kirim' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);

@@ -17,8 +17,10 @@ const canonical = {
   deviceCapturedAt: null,
 };
 
-it('canonicalizes optional metadata without coercion, with inclusive ranges and fixed key order', () => {
-  expect(parseLocation(undefined)).toBeNull();
+it('canonicalizes required metadata without coercion, with inclusive ranges and fixed key order', () => {
+  expect(() => parseLocation(undefined)).toThrow(
+    new BadRequestException({ code: 'LOCATION_REQUIRED' }),
+  );
   expect(parseLocation(valid)).toEqual(canonical);
   expect(
     JSON.stringify(

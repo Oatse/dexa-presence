@@ -43,7 +43,7 @@ export class AttendanceService {
     key: string,
     photo: Buffer,
     now = this.clock(),
-    location: AttendanceLocation | null = null,
+    location: AttendanceLocation,
   ) {
     return this.submit('CHECK_IN', employeeId, key, photo, now, location);
   }
@@ -53,7 +53,7 @@ export class AttendanceService {
     key: string,
     photo: Buffer,
     now = this.clock(),
-    location: AttendanceLocation | null = null,
+    location: AttendanceLocation,
   ) {
     return this.submit('CHECK_OUT', employeeId, key, photo, now, location);
   }
@@ -64,15 +64,10 @@ export class AttendanceService {
     idempotencyKey: string,
     photo: Buffer,
     now: Date,
-    location: AttendanceLocation | null,
+    location: AttendanceLocation,
   ) {
-    // A separate prefix frames metadata while preserving the exact legacy no-location formula.
     const requestHash = createHash('sha256')
-      .update(
-        location === null
-          ? `${type}:`
-          : `location:v1:${JSON.stringify(location)}\0${type}:`,
-      )
+      .update(`location:v1:${JSON.stringify(location)}\0${type}:`)
       .update(photo)
       .digest('hex');
     // Key first: a retry, even after midnight, must replay rather than re-evaluate eligibility.
@@ -125,15 +120,11 @@ export class AttendanceService {
             idempotencyKey,
             requestHash,
             fileHash,
-            ...(location === null
-              ? {}
-              : {
-                  ...location,
-                  deviceCapturedAt:
-                    location.deviceCapturedAt === null
-                      ? null
-                      : new Date(location.deviceCapturedAt),
-                }),
+            ...location,
+            deviceCapturedAt:
+              location.deviceCapturedAt === null
+                ? null
+                : new Date(location.deviceCapturedAt),
           },
         });
         return attendance;

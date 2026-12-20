@@ -10,6 +10,7 @@ import {
   type BrowserContext,
   type Page,
 } from '@playwright/test';
+import { deviceLocation } from './geolocation.js';
 import type { AuthResponse } from '../../packages/contracts/src/index.js';
 import {
   EMPLOYEE_ID,
@@ -32,6 +33,12 @@ export const baseURL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8080';
 export const gatewayURL =
   process.env.E2E_GATEWAY_URL ?? 'http://127.0.0.1:3000';
 export const auth = '/api/v1/auth';
+
+export const attendanceLocation = JSON.stringify({
+  latitude: deviceLocation.geolocation.latitude,
+  longitude: deviceLocation.geolocation.longitude,
+  accuracyM: deviceLocation.geolocation.accuracy,
+});
 
 function compose(args: string[]) {
   return execFileSync('docker', ['compose', 'exec', '-T', ...args], {
@@ -138,7 +145,7 @@ export const test = base.extend<{
       // Journeys create independent contexts; hook them before their first page.
       const newContext = browser.newContext.bind(browser);
       browser.newContext = async (options) =>
-        watchContext(await newContext(options));
+        watchContext(await newContext({ ...deviceLocation, ...options }));
       try {
         await use();
       } finally {

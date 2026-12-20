@@ -35,7 +35,7 @@ function SessionGuard() {
         replace
       />
     );
-  if (session.mustChangePassword && location.pathname !== '/profil')
+  if (session.mustChangePassword)
     return location.pathname === '/ganti-password' ? (
       <ForcedPasswordPage />
     ) : (

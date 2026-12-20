@@ -18,7 +18,7 @@ import { GATEWAY_CONFIG, GatewayConfig } from '../common/config';
 
 // Attendance problems the browser may see; anything else becomes a generic upstream error.
 export const attendanceProblems: Record<number, string[]> = {
-  400: ['VALIDATION_FAILED'],
+  400: ['VALIDATION_FAILED', 'LOCATION_REQUIRED'],
   404: ['NOT_FOUND'],
   409: [
     'ALREADY_CHECKED_IN',

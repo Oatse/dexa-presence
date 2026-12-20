@@ -77,13 +77,13 @@ const PhotoSubmission = () =>
     ApiBody({
       schema: {
         type: 'object',
-        required: ['photo'],
+        required: ['photo', 'location'],
         properties: {
           location: {
             type: 'string',
             maxLength: 1024,
             description:
-              'Optional JSON device location (max 1024 UTF-8 bytes): latitude [-90,90], longitude [-180,180], accuracyM [0,1000000]; altitudeM null or [-12000,100000], deviceCapturedAt null or UTC ISO timestamp. Same key requires the same photo and canonical location.',
+              'Required JSON device location (max 1024 UTF-8 bytes): latitude [-90,90], longitude [-180,180], accuracyM [0,1000000]; altitudeM null or [-12000,100000], deviceCapturedAt null or UTC ISO timestamp. Same key requires the same photo and canonical location.',
             example:
               '{"latitude":-6.255011,"longitude":106.799087,"accuracyM":12,"altitudeM":null,"deviceCapturedAt":null}',
           },
@@ -111,7 +111,10 @@ const PhotoSubmission = () =>
       description: 'UUID v4, generated once per confirmed capture.',
       example: '3b241101-e2bb-4255-8caf-4136c566a962',
     }),
-    problem(400, 'VALIDATION_FAILED: missing photo or invalid Idempotency-Key'),
+    problem(
+      400,
+      'LOCATION_REQUIRED: missing location; VALIDATION_FAILED: invalid location, missing photo or invalid Idempotency-Key',
+    ),
     problem(413, 'FILE_TOO_LARGE (over 3 MB) or IMAGE_TOO_LARGE (over 12 MP)'),
     problem(415, 'UNSUPPORTED_IMAGE: not a decodable JPEG'),
     UseInterceptors(PhotoUpload),
@@ -200,7 +203,7 @@ export class AttendanceController {
   })
   @problem(
     409,
-    'ALREADY_CHECKED_IN, or IDEMPOTENCY_CONFLICT when the key was used with another photo or location',
+    'NOT_YET_JOINED, ALREADY_CHECKED_IN, or IDEMPOTENCY_CONFLICT when the key was used with another photo or location',
   )
   @Post('check-in')
   checkIn(
@@ -224,7 +227,7 @@ export class AttendanceController {
   })
   @problem(
     409,
-    'NOT_CHECKED_IN, ALREADY_CHECKED_OUT, or IDEMPOTENCY_CONFLICT when the key was used with another photo or location',
+    'NOT_YET_JOINED, NOT_CHECKED_IN, ALREADY_CHECKED_OUT, or IDEMPOTENCY_CONFLICT when the key was used with another photo or location',
   )
   @Post('check-out')
   checkOut(
@@ -256,6 +259,14 @@ export class AttendanceController {
     const location = parseLocation(
       (fields as Record<string, unknown> | undefined)?.location,
     );
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+    if (today < req.actor.joinDate)
+      throw new HttpException({ code: 'NOT_YET_JOINED' }, 409);
     return this.client.attendance<AttendanceReceipt>(
       {
         method: 'POST',
@@ -264,9 +275,7 @@ export class AttendanceController {
         headers: {
           'Content-Type': 'image/jpeg',
           'Idempotency-Key': key.toLowerCase(),
-          ...(location === null
-            ? {}
-            : { 'X-Attendance-Location': JSON.stringify(location) }),
+          'X-Attendance-Location': JSON.stringify(location),
         },
       },
       req.actor.employeeId,

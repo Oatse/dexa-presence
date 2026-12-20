@@ -37,6 +37,7 @@ const baseActor: AuthResponse = {
   employeeId: 'synthetic-employee-id',
   nik: 'EMP-000002',
   fullName: 'Synthetic Employee',
+  joinDate: '2020-01-01',
   role: 'EMPLOYEE',
   mustChangePassword: false,
   csrfToken: firstCsrf,
